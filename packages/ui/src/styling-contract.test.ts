@@ -86,6 +86,9 @@ describe("public styling contracts", () => {
         classNames: { control: "uppercase" },
       },
     } satisfies Record<string, SchemaFormFieldStyles>
+    const formParts = {
+      singleSelect: { trigger: "h-10", popover: "rounded-none" },
+    } satisfies SchemaFormPartClassNames
 
     expect(queryFields.status.partClassNames.multiSelect.chip).toBe(
       "font-semibold"
@@ -93,6 +96,7 @@ describe("public styling contracts", () => {
     expect(formFields["orders.*.lines.*.sku"].classNames.control).toBe(
       "uppercase"
     )
+    expect(formParts.singleSelect.trigger).toBe("h-10")
   })
 
   it("rejects unknown styling slots", () => {

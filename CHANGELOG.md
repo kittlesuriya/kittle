@@ -12,10 +12,37 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.6.0`
 - `kittle-adapters` — `0.7.0`
-- `kittle-ui` — `0.2.1`
+- `kittle-ui` — `0.2.3`
 - `testing` — private workspace package, `0.2.0`
 
 ## [Unreleased]
+
+## UI package `0.2.3` — 2026-11-05
+
+### Added
+
+- `singleselect` SchemaForm field type: renders the searchable `MultiSelect`
+  control in single-select mode while storing a scalar value. Opt in with
+  `withMeta(schema, { inputType: "singleselect", options })`; the picker clamps
+  to one option, closes on select, and reports the value (not an array) to the
+  form.
+- `singleSelect` part-class slot in `SchemaFormPartClassNames` for styling the
+  single-select picker's `MultiSelectClassNames` parts independently of
+  `multiSelect`.
+
+### Fixed
+
+- `MultiSelect` now forwards its `id` to the trigger, so `SchemaForm` labels
+  associate with multiselect and singleselect controls.
+
+## UI package `0.2.2` — 2026-10-27
+
+### Added
+
+- `kittle-ui/styles.css` entrypoint exporting the marquee animation used by
+  sidebar and row-action labels. Import it once alongside the Tailwind sources.
+- `MarqueeText` now rests between scroll passes via a shared CSS timing
+  function instead of cycling continuously.
 
 ## UI package `0.2.1` — 2026-10-23
 

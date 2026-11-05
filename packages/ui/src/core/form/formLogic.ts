@@ -33,6 +33,7 @@ export function buildDefaultValues(fields: FieldConfig[]): FormValues {
         values[fieldName] = null
         break
       case "select":
+      case "singleselect":
       case "radio":
         // Option pickers start ABSENT, not empty. `""` fails even an
         // optional `z.enum()` ("Invalid option") and reads as "Invalid uuid"

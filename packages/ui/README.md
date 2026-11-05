@@ -16,8 +16,8 @@ model, or HTTP client.
   column visibility and reordering, selection, row operations, export hooks,
   and granular permission checks.
 - **SchemaForm** — Zod-driven form generation with nested arrays, conditional
-  visibility, validation modes, server errors, submission guards, field slots,
-  and custom field renderers.
+  visibility, validation modes, server errors, submission guards, searchable
+  single- and multi-select pickers, field slots, and custom field renderers.
 - **QueryBuilder** — simple and advanced modes, nested groups, operator
   metadata, persisted state, and custom value renderers.
 - **Sidebar** — recursive permission filtering, search, active descendant
@@ -275,12 +275,12 @@ effect when its corresponding element is present.
 
 #### Expanded styling surfaces
 
-| Area         | Representative structural slots                                                                                                                        | Nested part keys                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| QueryBuilder | `filterTrigger`, `groupLogicToggle`, `addConditionButton`, `removeConditionButton`, `rangeSeparator`                                                   | `fieldSelect`, `operatorSelect`, `valueSelect`, `multiSelect`, `emptyState`                                |
-| SchemaForm   | `field`, `label`, `errorRow`, `arrayHeader`, `arrayAddButton`, `arrayRemoveButton`, `arrayEmpty`, `arrayCompactContent`                                | `select`, `multiSelect`, `autocomplete`, `password`, `help`, `datePicker`, `dateTimePicker`, `colorPicker` |
-| DataTable    | `columnMenuContent`, `exportMenuItem`, `paginationSelect`, `paginationButton`, `loadingCell`, `errorRetry`, `operationConfirm`                         | `emptyState`, `errorMessage`, `operationDialog`, `operationSheet`                                          |
-| Sidebar      | `searchInput`, `headerTitle`, `menuBadge`, `menuHotkey`, `menuDisclosureIcon`, `secondaryBackButton`, `userMenuLanguageOption`, `organizationSwitcher` | Sidebar parts share the `SidebarClassNames` map                                                            |
+| Area         | Representative structural slots                                                                                                                        | Nested part keys                                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| QueryBuilder | `filterTrigger`, `groupLogicToggle`, `addConditionButton`, `removeConditionButton`, `rangeSeparator`                                                   | `fieldSelect`, `operatorSelect`, `valueSelect`, `multiSelect`, `emptyState`                                                |
+| SchemaForm   | `field`, `label`, `errorRow`, `arrayHeader`, `arrayAddButton`, `arrayRemoveButton`, `arrayEmpty`, `arrayCompactContent`                                | `select`, `singleSelect`, `multiSelect`, `autocomplete`, `password`, `help`, `datePicker`, `dateTimePicker`, `colorPicker` |
+| DataTable    | `columnMenuContent`, `exportMenuItem`, `paginationSelect`, `paginationButton`, `loadingCell`, `errorRetry`, `operationConfirm`                         | `emptyState`, `errorMessage`, `operationDialog`, `operationSheet`                                                          |
+| Sidebar      | `searchInput`, `headerTitle`, `menuBadge`, `menuHotkey`, `menuDisclosureIcon`, `secondaryBackButton`, `userMenuLanguageOption`, `organizationSwitcher` | Sidebar parts share the `SidebarClassNames` map                                                                            |
 
 The exported slot types are the full supported inventory. For example,
 `partClassNames.datePicker.day` styles a form's calendar day buttons;

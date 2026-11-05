@@ -282,10 +282,15 @@ export function zodToFields(schema: z.ZodTypeAny): FieldConfig[] {
       }
     }
 
-    if (type === "select" || type === "radio" || type === "autocomplete") {
+    if (
+      type === "select" ||
+      type === "radio" ||
+      type === "autocomplete" ||
+      type === "singleselect"
+    ) {
       return {
         ...baseConfig,
-        type: type as "select" | "radio" | "autocomplete",
+        type: type as "select" | "radio" | "autocomplete" | "singleselect",
         options,
         emptyIndicator: metadata.emptyIndicator,
       }

@@ -369,6 +369,51 @@ describe("SchemaForm classNames", () => {
     expect(container.querySelector(".password-toggle")).toBeTruthy()
   })
 
+  it("renders singleselect through MultiSelect in single-select mode", () => {
+    const onChange = vi.fn()
+    const container = render(
+      <FieldRenderer
+        cfg={{
+          name: "status",
+          label: "Status",
+          type: "singleselect",
+          options: [
+            { label: "One", value: "one" },
+            { label: "Two", value: "two" },
+          ],
+        }}
+        value="one"
+        onChange={onChange}
+        partClassNames={{ singleSelect: { trigger: "single-trigger" } }}
+      />
+    )
+    const trigger = container.querySelector(
+      ".single-trigger"
+    ) as HTMLButtonElement
+    expect(trigger).toBeTruthy()
+    expect(trigger.textContent).toContain("One")
+
+    const clear = trigger.querySelector('[aria-label="Clear all"]')
+    expect(clear).toBeTruthy()
+    act(() => (clear as HTMLElement).click())
+    expect(onChange).toHaveBeenCalledWith(undefined)
+  })
+
+  it("parses singleselect from input metadata with scalar options", () => {
+    const container = render(
+      <SchemaForm
+        schema={z.object({
+          status: withMeta(z.string(), {
+            inputType: "singleselect",
+            options: [{ label: "One", value: "one" }],
+            placeholder: "Pick a status",
+          }),
+        })}
+      />
+    )
+    expect(container.textContent).toContain("Pick a status")
+  })
+
   it("forwards autocomplete and date/color part classes to their real DOM nodes", () => {
     const container = render(
       <>

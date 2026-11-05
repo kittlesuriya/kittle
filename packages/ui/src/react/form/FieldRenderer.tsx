@@ -34,6 +34,7 @@ import type {
   ArrayItemWithLocalId,
   MultiSelectFieldConfig,
   SelectFieldConfig,
+  SingleSelectFieldConfig,
   FieldValue,
 } from "../../core/form/types"
 import { cn } from "../../core/cn"
@@ -350,6 +351,30 @@ export function FieldRenderer({
           getDescendantValues={msCfg.getDescendantValues}
           className={classNames?.control}
           classNames={partClassNames?.multiSelect}
+        />
+      )
+    }
+
+    case "singleselect": {
+      const ssCfg = cfg as SingleSelectFieldConfig
+      const selected =
+        value === null || value === undefined || value === ""
+          ? []
+          : [value as string | number]
+      return (
+        <MultiSelect
+          id={fieldId}
+          options={options}
+          singleSelect
+          value={selected}
+          onValueChange={(next) => onChange(next[0] as FieldValue)}
+          placeholder={cfg.placeholder ?? "Select an option"}
+          emptyIndicator={ssCfg.emptyIndicator ?? "No results found."}
+          disabled={disabled}
+          className={cn("h-10", classNames?.control)}
+          classNames={
+            partClassNames?.singleSelect ?? partClassNames?.multiSelect
+          }
         />
       )
     }

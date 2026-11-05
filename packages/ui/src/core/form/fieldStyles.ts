@@ -52,6 +52,7 @@ export function mergeFieldStyles(
       const targets = {
         select: "trigger",
         multiSelect: "trigger",
+        singleSelect: "trigger",
         autocomplete: "input",
         password: "root",
         datePicker: "trigger",

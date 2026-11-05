@@ -23,6 +23,7 @@ export type GenericFieldType =
   | "textarea"
   | "select"
   | "multiselect"
+  | "singleselect"
   | "radio"
   | "checkbox"
   | "switch"
@@ -230,6 +231,20 @@ export interface MultiSelectFieldConfig extends BaseFieldConfig {
 }
 
 /**
+ * Single-select field configuration.
+ *
+ * Renders the searchable MultiSelect control (`singleSelect`) but stores a
+ * scalar value: the picker clamps to one option and the renderer unwraps the
+ * array it reports. Use this when a plain `select` dropdown is too limiting —
+ * long option lists, grouping, or search.
+ */
+export interface SingleSelectFieldConfig extends BaseFieldConfig {
+  type: "singleselect"
+  options?: FieldOption[] | GroupedFieldOptions[]
+  emptyIndicator?: string
+}
+
+/**
  * Checkbox/Switch field configuration
  */
 export interface BooleanFieldConfig extends BaseFieldConfig {
@@ -339,6 +354,7 @@ export type FieldConfig =
   | DateFieldConfig
   | SelectFieldConfig
   | MultiSelectFieldConfig
+  | SingleSelectFieldConfig
   | BooleanFieldConfig
   | FileFieldConfig
   | ArrayFieldConfig
@@ -379,21 +395,23 @@ export type FieldValueByConfig<C extends FieldConfig> =
           ? string | number
           : C extends MultiSelectFieldConfig
             ? Array<string | number>
-            : C extends BooleanFieldConfig
-              ? boolean
-              : C extends FileFieldConfig
-                ? string | string[] | null
-                : C extends ArrayFieldConfig
-                  ? ArrayItemWithLocalId[]
-                  : C extends MapPickerFieldConfig
-                    ? MapValue | null
-                    : C extends ColorFieldConfig
-                      ? string
-                      : C extends MarkdownFieldConfig
+            : C extends SingleSelectFieldConfig
+              ? string | number
+              : C extends BooleanFieldConfig
+                ? boolean
+                : C extends FileFieldConfig
+                  ? string | string[] | null
+                  : C extends ArrayFieldConfig
+                    ? ArrayItemWithLocalId[]
+                    : C extends MapPickerFieldConfig
+                      ? MapValue | null
+                      : C extends ColorFieldConfig
                         ? string
-                        : C extends EmailTemplateFieldConfig
+                        : C extends MarkdownFieldConfig
                           ? string
-                          : string
+                          : C extends EmailTemplateFieldConfig
+                            ? string
+                            : string
 
 // =============================================================================
 // Validation
@@ -507,6 +525,7 @@ export interface SchemaFormClassNames {
 export interface SchemaFormPartClassNames {
   select?: { trigger?: string; content?: string; item?: string }
   multiSelect?: import("../../react/ui/multi-select").MultiSelectClassNames
+  singleSelect?: import("../../react/ui/multi-select").MultiSelectClassNames
   autocomplete?: import("../../react/ui/autocomplete").AutocompleteClassNames
   password?: import("../../react/ui/password-input").PasswordInputClassNames
   help?: import("../../react/form/components/FieldHelp").FieldHelpClassNames

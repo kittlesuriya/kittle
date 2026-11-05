@@ -308,6 +308,13 @@ function packConsumerSmoke(): void {
         ) as { exports?: Record<string, { types?: string } | string> }
         return Object.entries(manifest.exports ?? {}).flatMap(
           ([subpath, value]) => {
+            const runtime =
+              typeof value === "string"
+                ? value
+                : (value as { default?: string }).default
+            // Asset-only subpaths (e.g. `./styles.css`) ship for bundlers;
+            // Node cannot import them and TypeScript has no declarations.
+            if (!String(runtime ?? "").endsWith(".js")) return []
             if (!subpath.includes("*")) {
               return [`${name}${subpath === "." ? "" : subpath.slice(1)}`]
             }
