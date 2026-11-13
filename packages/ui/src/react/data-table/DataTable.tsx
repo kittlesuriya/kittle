@@ -270,6 +270,7 @@ export function DataTable<TData extends RowWithId>({
     setSorting,
     setColumnVisibility,
     setColumnOrder,
+    setFilters,
     setTableState,
   } = useTableQueryState(
     storageKey,
@@ -281,6 +282,9 @@ export function DataTable<TData extends RowWithId>({
 
   const { pagination, sorting, columnVisibility, columnOrder, filters } =
     tableState
+  const clearFilters = useCallback(() => {
+    setFilters(initialFilters ?? {})
+  }, [initialFilters, setFilters])
 
   // Deep-link support: when URL has ?action=view&id=X, inject the ID into
   // fetch params so the server may include the specific row in results.
@@ -668,7 +672,7 @@ export function DataTable<TData extends RowWithId>({
         classNames={classNames}
         title={title}
         columnCount={leafColumnIds.length + (resolvedOperations ? 1 : 0)}
-        showFilters={Boolean(filterConfig?.schema)}
+        showFilters={Boolean(filterConfig?.component || filterConfig?.schema)}
       />
     )
   }
@@ -682,8 +686,17 @@ export function DataTable<TData extends RowWithId>({
           classNames?.root
         )}
       >
-        {/* QueryBuilder filters & Top Content */}
-        {filterConfig?.schema ? (
+        {/* Custom filters or QueryBuilder filters & Top Content */}
+        {filterConfig?.component ? (
+          <div className={cn("py-1", classNames?.filters)}>
+            <filterConfig.component
+              filters={filters}
+              setFilters={setFilters}
+              clearFilters={clearFilters}
+            />
+            {topContent ? topContent({ rows, rowCount, table }) : null}
+          </div>
+        ) : filterConfig?.schema ? (
           <div className={cn("py-1", classNames?.filters)}>
             <QueryBuilder
               schema={filterConfig.schema}

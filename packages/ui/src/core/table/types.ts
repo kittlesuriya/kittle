@@ -48,14 +48,7 @@ export type DocDrawerWidth = "sm" | "md" | "lg" | "xl" | "wide" | "full"
  * Use `getTableDrawerWidthClass` to resolve these to Tailwind utility strings.
  */
 export type WidthSize =
-  | "sm"
-  | "md"
-  | "lg"
-  | "xl"
-  | "wide"
-  | "full"
-  | "detailSm"
-  | "detailLg"
+  "sm" | "md" | "lg" | "xl" | "wide" | "full" | "detailSm" | "detailLg"
 
 /**
  * Canonical Tailwind width class map for DataTable sheet/dialog sizing.
@@ -67,10 +60,10 @@ export type WidthSize =
  * const cls = WIDTH_CLASSES["xl"] // "sm:!max-w-6xl"
  */
 export const WIDTH_CLASSES: Record<WidthSize, string> = {
-  sm: "sm:!max-w-sm",       // ~384px
-  md: "sm:!max-w-xl",       // ~576px
-  lg: "sm:!max-w-4xl",      // ~896px
-  xl: "sm:!max-w-6xl",      // ~1152px
+  sm: "sm:!max-w-sm", // ~384px
+  md: "sm:!max-w-xl", // ~576px
+  lg: "sm:!max-w-4xl", // ~896px
+  xl: "sm:!max-w-6xl", // ~1152px
   wide: "sm:!max-w-[92vw] lg:!max-w-[84vw] xl:!max-w-[82vw] 2xl:!max-w-[78vw]",
   full: "!w-screen !max-w-none",
   detailSm: "w-full sm:!max-w-[420px] sm:!w-[420px]", // Small detail drawer 420px
@@ -163,9 +156,24 @@ export interface ColumnGroup<TData extends RowData> {
 
 export type FilterState = Record<string, unknown>
 
+export interface DataTableFilterContext {
+  /** Current persisted filter state used to build the table request. */
+  filters: FilterState
+  /** Replace filter state; pagination resets to the first page. */
+  setFilters: React.Dispatch<React.SetStateAction<FilterState>>
+  /** Convenience reset to the configured initial filter values. */
+  clearFilters: () => void
+}
+
 export interface FilterConfig {
   schema?: z.ZodObject<z.ZodRawShape>
   initialValues?: FilterState
+  /**
+   * Optional custom filter UI. When provided, it takes precedence over the
+   * schema-based QueryBuilder while using the same persisted filter state and
+   * request pipeline.
+   */
+  component?: ComponentType<DataTableFilterContext>
   queryBuilderUi?: QueryBuilderProps["ui"]
   queryBuilderClassNames?: QueryBuilderClassNames
   queryBuilderPartClassNames?: QueryBuilderPartClassNames

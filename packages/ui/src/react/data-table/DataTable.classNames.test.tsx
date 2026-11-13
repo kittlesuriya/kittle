@@ -1,10 +1,11 @@
-import { act } from "react"
+import { act, type ComponentType } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
 import { DEFAULT_UI_RUNTIME, UiRuntimeProvider } from "../../core/runtime"
 import type {
   ColumnGroup,
+  DataTableFilterContext,
   DataTableClassNames,
   OperationsConfig,
 } from "../../core/table/types"
@@ -52,7 +53,8 @@ function renderTable(
   classNames?: DataTableClassNames,
   exports?: { csv: { label: string; handler: () => void } },
   operations?: OperationsConfig<{ id: string; name: string }>,
-  customColumns?: ColumnGroup<{ id: string; name: string }>[]
+  customColumns?: ColumnGroup<{ id: string; name: string }>[],
+  filterComponent?: ComponentType<DataTableFilterContext>
 ) {
   host ??= document.createElement("div")
   document.body.append(host)
@@ -85,6 +87,7 @@ function renderTable(
           exports={exports}
           operations={operations}
           filterConfig={{
+            component: filterComponent,
             schema: z.object({
               name: z.string(),
               status: z.enum(["open", "closed"]),
@@ -277,5 +280,68 @@ describe("DataTable styling integration", () => {
         ".discarded-column, .discarded-header, .discarded-cell"
       )
     ).toBeNull()
+  })
+})
+
+describe("DataTable custom filter integration", () => {
+  it("renders custom filters instead of QueryBuilder and connects them to table state", () => {
+    function CustomFilters({
+      filters,
+      setFilters,
+      clearFilters,
+    }: DataTableFilterContext) {
+      return (
+        <div>
+          <output data-testid="custom-filter-value">
+            {typeof filters.status === "string" ? filters.status : ""}
+          </output>
+          <button
+            type="button"
+            onClick={() => setFilters({ status: "active" })}
+          >
+            Apply custom filter
+          </button>
+          <button type="button" onClick={clearFilters}>
+            Clear custom filter
+          </button>
+        </div>
+      )
+    }
+
+    const container = renderTable(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      CustomFilters
+    )
+    expect(
+      container.querySelector('[data-testid="custom-filter-value"]')
+        ?.textContent
+    ).toBe("")
+    expect(container.querySelector(".nested-filter-card")).toBeNull()
+
+    act(() => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Apply custom filter"))
+        ?.click()
+    })
+    expect(
+      container.querySelector('[data-testid="custom-filter-value"]')
+        ?.textContent
+    ).toBe("active")
+    expect(localStorage.getItem("table-state-items-styling-test")).toContain(
+      '"status":"active"'
+    )
+
+    act(() => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Clear custom filter"))
+        ?.click()
+    })
+    expect(
+      container.querySelector('[data-testid="custom-filter-value"]')
+        ?.textContent
+    ).toBe("")
   })
 })

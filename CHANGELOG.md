@@ -12,8 +12,16 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.6.0`
 - `kittle-adapters` — `0.7.0`
-- `kittle-ui` — `0.2.3`
+- `kittle-ui` — `0.2.4`
 - `testing` — private workspace package, `0.2.0`
+
+## UI package `0.2.4` — 2026-11-13
+
+### Added
+
+- Optional custom DataTable filter components via `filterConfig.component`.
+  Custom filters receive persisted filter state plus update and clear callbacks,
+  while QueryBuilder remains the default when no custom component is provided.
 
 ## [Unreleased]
 
