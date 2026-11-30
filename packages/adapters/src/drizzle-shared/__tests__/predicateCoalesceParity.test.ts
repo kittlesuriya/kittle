@@ -107,3 +107,36 @@ describe("predicate compiler tiered-negation parity", () => {
     }
   })
 })
+
+describe("predicate compiler LIKE escaping", () => {
+  it("escapes %, _, and ! with ! and uses ESCAPE '!'", () => {
+    const compiled = compileDrizzlePredicate(
+      Predicate.contains("status", "100%!_\\"),
+      columnMap
+    )
+
+    for (const dialect of [pgDialect, mysqlDialect, sqliteDialect]) {
+      const query = dialect.sqlToQuery(compiled)
+      expect(query.sql).toMatch(/escape '!'/i)
+      expect(query.params).toEqual(["%100!%!!!_\\%"])
+    }
+  })
+
+  it("applies correct wrapping for startsWith and endsWith", () => {
+    const startsWith = compileDrizzlePredicate(
+      Predicate.startsWith("status", "a%b_c!d"),
+      columnMap
+    )
+    const endsWith = compileDrizzlePredicate(
+      Predicate.endsWith("status", "a%b_c!d"),
+      columnMap
+    )
+
+    for (const dialect of [pgDialect, mysqlDialect, sqliteDialect]) {
+      expect(dialect.sqlToQuery(startsWith).params).toEqual(["a!%b!_c!!d%"])
+      expect(dialect.sqlToQuery(endsWith).params).toEqual(["%a!%b!_c!!d"])
+      expect(dialect.sqlToQuery(startsWith).sql).toMatch(/escape '!'/i)
+      expect(dialect.sqlToQuery(endsWith).sql).toMatch(/escape '!'/i)
+    }
+  })
+})

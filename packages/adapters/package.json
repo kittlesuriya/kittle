@@ -1,6 +1,6 @@
 {
   "name": "kittle-adapters",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Production HTTP, database, cache, and execution adapters for the application security and execution specification.",
   "keywords": [
     "kittle",

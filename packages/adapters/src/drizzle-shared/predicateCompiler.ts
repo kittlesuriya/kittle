@@ -27,7 +27,7 @@ import type {
 export type DrizzleColumnMap = Record<string, AnyColumn>
 
 function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, "\\$&")
+  return value.replace(/[!%_]/g, "!$&")
 }
 
 function asArray(value: PredicateValue | undefined): PredicatePrimitive[] {
@@ -87,19 +87,19 @@ function compileCondition(
       const value = requireScalarValue(condition)
       if (typeof value !== "string")
         throw new Error(`Predicate operator contains requires a string value`)
-      return sql`${column} LIKE ${`%${escapeLike(value)}%`} ESCAPE '\\'`
+      return sql`${column} LIKE ${`%${escapeLike(value)}%`} ESCAPE '!'`
     }
     case "startsWith": {
       const value = requireScalarValue(condition)
       if (typeof value !== "string")
         throw new Error(`Predicate operator startsWith requires a string value`)
-      return sql`${column} LIKE ${`${escapeLike(value)}%`} ESCAPE '\\'`
+      return sql`${column} LIKE ${`${escapeLike(value)}%`} ESCAPE '!'`
     }
     case "endsWith": {
       const value = requireScalarValue(condition)
       if (typeof value !== "string")
         throw new Error(`Predicate operator endsWith requires a string value`)
-      return sql`${column} LIKE ${`%${escapeLike(value)}`} ESCAPE '\\'`
+      return sql`${column} LIKE ${`%${escapeLike(value)}`} ESCAPE '!'`
     }
     case "isEmpty":
       return or(isNull(column), eq(column, "")) ?? sql`1 = 0`
