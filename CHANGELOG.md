@@ -10,10 +10,25 @@ changes.
 
 Package versions are currently maintained independently:
 
-- `kittle-core` — `0.6.0`
-- `kittle-adapters` — `0.7.0`
+- `kittle-core` — `0.7.0`
+- `kittle-adapters` — `0.8.0`
 - `kittle-ui` — `0.2.4`
 - `testing` — private workspace package, `0.2.0`
+
+## Core reference package `0.7.0` — 2026-12-01
+
+### Added
+
+- `defineModuleAccess()` and `buildAccessRegistry()` derive the policy editor
+  catalog and runtime ABAC catalogs from the same module definitions. Registry
+  construction rejects duplicate module keys and unresolved dependencies.
+  Dependency declarations do not grant access.
+
+## Runtime adapters package `0.8.0` — 2026-12-01
+
+### Compatibility
+
+- Updated the `kittle-core` dependency to `^0.7.0`.
 
 ## UI package `0.2.4` — 2026-11-13
 

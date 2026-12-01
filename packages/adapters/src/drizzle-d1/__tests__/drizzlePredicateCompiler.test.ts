@@ -103,7 +103,8 @@ describe("drizzle predicate compiler", () => {
       params: [],
     })
     expect(inQuery.params).toEqual(["active"])
-    expect(likeQuery.params).toEqual(["%50\\%\\_\\\\path%"])
+    expect(likeQuery.sql).toContain("LIKE ? ESCAPE '!'")
+    expect(likeQuery.params).toEqual(["%50!%!_\\path%"])
   })
 
   it("rejects includesAll instead of compiling non-portable array SQL", () => {
