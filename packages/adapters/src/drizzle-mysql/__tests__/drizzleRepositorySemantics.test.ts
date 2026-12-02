@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest"
 import { mysqlTable, text, int } from "drizzle-orm/mysql-core"
 import {
   ConfigurationError,
+  BusinessRuleError,
   ConflictError,
   NotFoundError,
+  Predicate,
   ValidationError,
 } from "kittle-core/domain"
 import {
@@ -65,11 +67,16 @@ function createDb(
   overrides: {
     selectRows?: Record<string, unknown>[]
     updateAffectedRows?: number
+    updateResult?: unknown
+    deleteError?: Error
     insertError?: Error
   } = {}
 ): DrizzleSessionLike {
   const selectRows = overrides.selectRows ?? []
   const updateAffected = overrides.updateAffectedRows ?? 1
+  const updateResult =
+    overrides.updateResult ?? { affectedRows: updateAffected }
+  const deleteError = overrides.deleteError
   const insertError = overrides.insertError
 
   const db: DrizzleSessionLike = {
@@ -94,15 +101,17 @@ function createDb(
     })),
     update: vi.fn(() => ({
       set: vi.fn(() => ({
-        where: vi.fn(async (): Promise<DrizzleUpdateResult> => ({
-          affectedRows: updateAffected,
-        })),
+        where: vi.fn(
+          async (): Promise<DrizzleUpdateResult> =>
+            updateResult as DrizzleUpdateResult
+        ),
       })),
     })),
     delete: vi.fn(() => ({
-      where: vi.fn(async (): Promise<DrizzleUpdateResult> => ({
-        affectedRows: 1,
-      })),
+      where: vi.fn(async (): Promise<DrizzleUpdateResult> => {
+        if (deleteError) throw deleteError
+        return { affectedRows: 1 }
+      }),
     })),
   }
   return db
@@ -147,6 +156,41 @@ describe("createDrizzleRepository (MySQL)", () => {
       expect(result.page).toBe(1)
       expect(result.pageSize).toBe(20)
     })
+
+    it("skips the count query when the first page is short", async () => {
+      const db = createDb({
+        selectRows: [
+          { id: "1", name: "A" },
+          { id: "2", name: "B" },
+        ],
+      })
+      const repo = createRepo(db)
+
+      const result = await repo.findMany({
+        pagination: { page: 1, pageSize: 5 },
+      })
+
+      expect(result.rowCount).toBe(2)
+      expect(db.select).toHaveBeenCalledTimes(1)
+      expect(db.select).toHaveBeenCalledWith({
+        id: itemTable.id,
+        name: itemTable.name,
+        status: itemTable.status,
+      })
+    })
+
+    it("still counts when the first page is full", async () => {
+      const rows = Array.from({ length: 20 }, (_, index) => ({
+        id: String(index),
+        name: `Item ${index}`,
+      }))
+      const db = createDb({ selectRows: rows })
+      const repo = createRepo(db)
+
+      await repo.findMany({ pagination: { page: 1, pageSize: 20 } })
+
+      expect(db.select).toHaveBeenCalledTimes(2)
+    })
   })
 
   describe("insert", () => {
@@ -171,6 +215,19 @@ describe("createDrizzleRepository (MySQL)", () => {
   })
 
   describe("update", () => {
+    it("extracts affected rows from raw mysql2 tuple results", async () => {
+      const db = createDb({
+        selectRows: [{ id: "1", name: "Updated" }],
+        updateResult: [{ affectedRows: 1 }, []],
+      })
+      const repo = createRepo(db)
+
+      await expect(repo.update("1", { name: "Updated" })).resolves.toEqual({
+        id: "1",
+        name: "Updated",
+      })
+    })
+
     it("updates and returns the updated row", async () => {
       const db = createDb({
         selectRows: [{ id: "1", name: "Updated" }],
@@ -263,7 +320,36 @@ describe("createDrizzleRepository (MySQL)", () => {
     })
   })
 
+  describe("updateOneWhereReturning", () => {
+    it("skips the pre-update lookup for an exact primary-key predicate", async () => {
+      const db = createDb({
+        selectRows: [{ id: "1", name: "Updated" }],
+      })
+      const repo = createRepo(db)
+
+      await expect(
+        repo.updateOneWhereReturning!(
+          Predicate.eq("id", "1"),
+          { name: "Updated" }
+        )
+      ).resolves.toEqual({ id: "1", name: "Updated" })
+      expect(db.select).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe("delete", () => {
+    it("maps MySQL parent-row foreign-key errors without relying on message text", async () => {
+      const deleteError = Object.assign(new Error(""), {
+        code: "ER_ROW_IS_REFERENCED_2",
+      })
+      const repo = createRepo(createDb({ deleteError }))
+
+      await expect(repo.delete("1")).rejects.toMatchObject({
+        constructor: BusinessRuleError,
+        message: "Record is still referenced by related records",
+      })
+    })
+
     it("deletes successfully", async () => {
       const db = createDb()
       const repo = createRepo(db)

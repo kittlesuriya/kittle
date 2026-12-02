@@ -279,7 +279,7 @@ describe("cache ports", () => {
     expect(generation).toBe("1")
   })
 
-  it("does not maintain physical tag indexes for correctness-critical fills", async () => {
+  it("maintains physical tag indexes for correctness-critical cleanup", async () => {
     const adapter = createAdapter({
       tagGenerationConsistency: "linearizable",
       coherenceScope: "shared",
@@ -294,7 +294,10 @@ describe("cache ports", () => {
     const mocks = adapter as unknown as {
       addToTag: ReturnType<typeof vi.fn>
     }
-    expect(mocks.addToTag).not.toHaveBeenCalled()
+    expect(mocks.addToTag).toHaveBeenCalledWith(
+      "rows",
+      expect.stringContaining("__generation__:")
+    )
   })
 
   it("delegates cache operations and returns cached values", async () => {

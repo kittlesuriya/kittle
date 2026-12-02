@@ -5,6 +5,7 @@ import {
   CapabilityError,
   ConflictError,
   ForbiddenError,
+  OptimisticConcurrencyError,
   UnauthorizedError,
   ValidationError,
 } from "kittle-core/domain"
@@ -91,6 +92,20 @@ describe("framework HTTP error serialization", () => {
       })
       expect(body).toEqual(expected)
     }
+  })
+
+  it("maps optimistic concurrency failures to a sanitized 409 response", async () => {
+    const error = new OptimisticConcurrencyError("row version mismatch")
+    const reportError = vi.fn()
+    const response = createFrameworkErrorHandler({ reportError })(error)
+
+    expect(response.status).toBe(409)
+    expect(await responseBody(response)).toEqual({
+      error: "Conflict",
+      code: "OPTIMISTIC_CONCURRENCY_FAILED",
+      numericCode: 1203,
+    })
+    expect(reportError).not.toHaveBeenCalled()
   })
 
   it("exposes business-rule messages only when explicitly configured", async () => {

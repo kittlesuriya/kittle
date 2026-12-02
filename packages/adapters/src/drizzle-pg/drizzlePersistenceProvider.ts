@@ -84,7 +84,9 @@ function validateEntityRegistration<T>(
   }
   const declaredFields = Object.keys(entity.fields)
   const missingFields = declaredFields.filter(
-    (field) => !Object.prototype.hasOwnProperty.call(columnMap, field)
+    (field) =>
+      !entity.fields[field as keyof typeof entity.fields]?.computed &&
+      !Object.prototype.hasOwnProperty.call(columnMap, field)
   )
   if (missingFields.length > 0) {
     throw new ConfigurationError(
@@ -97,12 +99,33 @@ function validateEntityRegistration<T>(
       `Entity "${key}" primary key "${String(primaryKey)}" is not a declared field.`
     )
   }
+  if (entity.fields[primaryKey as keyof typeof entity.fields]?.computed) {
+    throw new ConfigurationError(
+      `Entity "${key}" primary key "${String(primaryKey)}" cannot be computed.`
+    )
+  }
+  if (
+    entity.tenantField !== undefined &&
+    entity.fields[entity.tenantField]?.computed
+  ) {
+    throw new ConfigurationError(
+      `Entity "${key}" tenant field "${String(entity.tenantField)}" cannot be computed.`
+    )
+  }
   if (
     entity.versionField !== undefined &&
     !declaredFields.includes(String(entity.versionField))
   ) {
     throw new ConfigurationError(
       `Entity "${key}" version field "${String(entity.versionField)}" is not a declared field.`
+    )
+  }
+  if (
+    entity.versionField !== undefined &&
+    entity.fields[entity.versionField]?.computed
+  ) {
+    throw new ConfigurationError(
+      `Entity "${key}" version field "${String(entity.versionField)}" cannot be computed.`
     )
   }
 }

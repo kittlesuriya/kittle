@@ -8,6 +8,7 @@ import {
   projectResponseRecord,
 } from "kittle-core/domain"
 import { createFrameworkWriteHandler } from "../createFrameworkWriteHandler"
+import { resolveOperationAbacBundle } from "../operationAbacBundle"
 import { frameworkJson } from "../handleFrameworkCoreError"
 import type { CrudShared, DeleteOperationInput, SelectableRow } from "./types"
 import { parseIfMatchVersion } from "./update"
@@ -60,7 +61,8 @@ export function createDeleteHandler<
       const actionScope = await resolveActionScopeForSession(
         options,
         session,
-        "delete"
+        "delete",
+        resolveOperationAbacBundle(operation) ?? null
       )
       const repo = operation.persistence.repository(entity)
       if (!repo.deleteWhere)
@@ -130,7 +132,8 @@ export function createDeleteHandler<
         const actionScope = await resolveActionScopeForSession(
           options,
           session,
-          "delete"
+          "delete",
+          resolveOperationAbacBundle(operation) ?? null
         )
         const base = Predicate.eq(entity.primaryKey ?? "id", input.id)
         let filter =
@@ -302,13 +305,18 @@ export function createDeleteHandler<
       : {}),
     createPersistence: options.createPersistence,
     definition,
-    resolveExistingRecord: async ({ validated, session }) => {
+    resolveExistingRecord: async ({ validated, session, abacBundle }) => {
       const id = (validated.validatedParams as { id: string }).id
       const existing = await loadExistingRecord(
         options,
         id,
         session,
-        await resolveActionScopeForSession(options, session, "delete")
+        await resolveActionScopeForSession(
+          options,
+          session,
+          "delete",
+          abacBundle
+        )
       )
       if (!existing) throw new NotFoundError(`${entity.name} not found`)
       return existing

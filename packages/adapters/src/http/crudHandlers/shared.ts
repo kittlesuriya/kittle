@@ -32,6 +32,7 @@ import type {
   OperationContext,
 } from "kittle-core/operation"
 import type { FrameworkSession } from "../../server"
+import type { AbacBundle } from "../../server"
 import type {
   CrudShared,
   AuditObject,
@@ -142,6 +143,9 @@ export function getProtectedMutationFields<TRow extends SelectableRow>(
         entity.tenantField,
         entity.versionField,
         ...(entity.immutableFields ?? []),
+        ...Object.entries(entity.fields)
+          .filter(([, descriptor]) => descriptor.computed)
+          .map(([field]) => field),
       ].filter((field): field is string => Boolean(field))
     ),
   ]
@@ -184,18 +188,22 @@ export async function resolveActionScopeForSession<
 >(
   options: CrudOptions<TRow, A, B, L, D>,
   session: FrameworkSession,
-  action: string
+  action: string,
+  resolvedBundle?: AbacBundle | null
 ): Promise<PredicateNode | undefined> {
   if (
     !session.actor ||
     canUseOwnerBypass(options.adapterDeps, options.scope.scope, session)
   )
     return undefined
-  const bundle = await options.adapterDeps.resolveAbacBundle({
-    scope: options.scope.scope,
-    moduleKey: options.moduleKey,
-    session,
-  })
+  const bundle =
+    resolvedBundle === undefined
+      ? await options.adapterDeps.resolveAbacBundle({
+          scope: options.scope.scope,
+          moduleKey: options.moduleKey,
+          session,
+        })
+      : (resolvedBundle ?? undefined)
   if (!bundle) throw new ForbiddenError("ABAC authorization bundle unavailable")
   assertVerifiedAbacBundle(bundle)
   return bundle
@@ -214,25 +222,29 @@ export async function readMutationResult<
   entity: CrudOptions<TRow>["entity"],
   session: FrameworkSession,
   id: string,
-  persistence?: PersistenceProvider
+  persistence?: PersistenceProvider,
+  resolvedBundle?: AbacBundle | null
 ): Promise<TRow | null> {
   const result = await loadReadableMutationRecord(
     options,
     entity,
     session,
     id,
-    persistence
+    persistence,
+    resolvedBundle
   )
   if (!result) return null
   const requiresAbac =
     session.actor &&
     !canUseOwnerBypass(options.adapterDeps, options.scope.scope, session)
   const bundle = requiresAbac
-    ? await options.adapterDeps.resolveAbacBundle({
-        scope: options.scope.scope,
-        moduleKey: options.moduleKey,
-        session,
-      })
+    ? resolvedBundle === undefined
+      ? await options.adapterDeps.resolveAbacBundle({
+          scope: options.scope.scope,
+          moduleKey: options.moduleKey,
+          session,
+        })
+      : (resolvedBundle ?? undefined)
     : undefined
   if (requiresAbac && !bundle)
     throw new ForbiddenError("ABAC authorization bundle unavailable")
@@ -285,12 +297,15 @@ export async function buildCommittedReadResponse<
   session: FrameworkSession
   id: string
   resourceVersion?: string | number
+  abacBundle?: AbacBundle | null
 }): Promise<MutationResult<TRow> | null> {
   const readable = await loadReadableMutationRecord(
     args.options,
     args.entity,
     args.session,
-    args.id
+    args.id,
+    undefined,
+    args.abacBundle
   )
   if (!readable) return null
   if (args.resourceVersion !== undefined) {
@@ -308,11 +323,13 @@ export async function buildCommittedReadResponse<
       args.options.scope.scope,
       args.session
     )
-      ? await args.options.adapterDeps.resolveAbacBundle({
-          scope: args.options.scope.scope,
-          moduleKey: args.options.moduleKey,
-          session: args.session,
-        })
+      ? args.abacBundle === undefined
+        ? await args.options.adapterDeps.resolveAbacBundle({
+            scope: args.options.scope.scope,
+            moduleKey: args.options.moduleKey,
+            session: args.session,
+          })
+        : (args.abacBundle ?? undefined)
       : undefined
   if (bundle) assertVerifiedAbacBundle(bundle)
   return {
@@ -343,22 +360,26 @@ export async function loadReadableMutationRecord<
   entity: CrudOptions<TRow>["entity"],
   session: FrameworkSession,
   id: string,
-  persistence?: PersistenceProvider
+  persistence?: PersistenceProvider,
+  resolvedBundle?: AbacBundle | null
 ): Promise<TRow | null> {
   const structural = buildStructuralScope(
     entity,
     session,
     options.tenantScoping
   )
-  const readBundle =
-    !session.actor ||
-    canUseOwnerBypass(options.adapterDeps, options.scope.scope, session)
-      ? undefined
-      : await options.adapterDeps.resolveAbacBundle({
+  const requiresAbac =
+    session.actor &&
+    !canUseOwnerBypass(options.adapterDeps, options.scope.scope, session)
+  const readBundle = requiresAbac
+    ? resolvedBundle === undefined
+      ? await options.adapterDeps.resolveAbacBundle({
           scope: options.scope.scope,
           moduleKey: options.moduleKey,
           session,
         })
+      : (resolvedBundle ?? undefined)
+    : undefined
   if (
     session.actor &&
     !canUseOwnerBypass(options.adapterDeps, options.scope.scope, session) &&
@@ -377,16 +398,17 @@ export async function loadReadableMutationRecord<
     ? Predicate.and(Predicate.eq(entity.primaryKey ?? "id", id), scope)
     : Predicate.eq(entity.primaryKey ?? "id", id)
   const basePersistence = persistence ?? options.createPersistence(session)
-  const row = await (
+  const repo = (
     entity.tenantField
       ? withScopedPersistence(session, basePersistence)
       : basePersistence
   )
     .repository(entity)
-    .findMany({
-      filter,
-      pagination: { page: 1, pageSize: 1 },
-    })
+  if (repo.findOneWhere) return repo.findOneWhere(filter)
+  const row = await repo.findMany({
+    filter,
+    pagination: { page: 1, pageSize: 1 },
+  })
   return row.rows[0] ?? null
 }
 export function withScopedPersistence(

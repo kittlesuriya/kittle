@@ -302,6 +302,8 @@ export async function createAbacBundle(
     // Security bundles are deny-by-default. An allow-default creates a policy
     // omission failure mode and is never supported.
     defaultEffect: "deny" as const,
+    // The verified digest separately partitions policy and request context.
+    cacheScopeKey: `${input.mode}:${input.moduleKey}`,
     fieldCatalog: safeFieldCatalog,
     ...(inactivePolicyIds.length > 0 ? { inactivePolicyIds } : {}),
   }

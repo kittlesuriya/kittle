@@ -6,6 +6,15 @@ import { ConfigurationError } from "kittle-core/domain"
  * and framework ({ affectedRows }) result shapes.
  */
 export function getAffectedRows(result: unknown): number {
+  if (Array.isArray(result)) {
+    if (result.length === 0) {
+      throw new ConfigurationError(
+        "Unsupported MySQL mutation result shape: expected a result header in the tuple"
+      )
+    }
+    return getAffectedRows(result[0])
+  }
+
   if (!result || typeof result !== "object") {
     throw new ConfigurationError(
       "Unsupported MySQL mutation result shape: expected an object"

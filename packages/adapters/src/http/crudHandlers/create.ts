@@ -3,11 +3,11 @@ import { uuidv7 } from "uuidv7"
 import type { OperationDefinition } from "kittle-core/operation"
 import {
   ConfigurationError,
-  assertAbacSecurityDigest,
   projectResponseRecord,
   resolveFieldReadOverrides,
 } from "kittle-core/domain"
 import { createFrameworkWriteHandler } from "../createFrameworkWriteHandler"
+import { resolveOperationAbacBundle } from "../operationAbacBundle"
 import { frameworkJson } from "../handleFrameworkCoreError"
 import type {
   CrudShared,
@@ -25,7 +25,6 @@ import {
   toAuditObject,
   toCrudContext,
   toCrudPostCommitContext,
-  canUseOwnerBypass,
 } from "./shared"
 
 export function createCreateHandler<
@@ -109,7 +108,8 @@ export function createCreateHandler<
         entity,
         session,
         input.id,
-        operation.persistence
+        operation.persistence,
+        resolveOperationAbacBundle(operation) ?? null
       )
       if (!readable)
         return {
@@ -117,16 +117,7 @@ export function createCreateHandler<
           reason: "CREATED_OUTSIDE_READ_SCOPE",
         }
 
-      const bundle =
-        session.actor &&
-        !canUseOwnerBypass(options.adapterDeps, options.scope.scope, session)
-          ? await options.adapterDeps.resolveAbacBundle({
-              scope: options.scope.scope,
-              moduleKey: options.moduleKey,
-              session,
-            })
-          : undefined
-      if (bundle) await assertAbacSecurityDigest(bundle)
+      const bundle = resolveOperationAbacBundle(operation)
       const overrides = bundle
         ? resolveFieldReadOverrides({
             policies: bundle.policies,
@@ -251,8 +242,14 @@ export function createCreateHandler<
       entity: options.moduleKey,
       id: input.id,
     }),
-    recoverCommittedResponse: async ({ resource, session }) =>
-      buildCommittedReadResponse({ options, entity, session, id: resource.id }),
+    recoverCommittedResponse: async ({ resource, session, abacBundle }) =>
+      buildCommittedReadResponse({
+        options,
+        entity,
+        session,
+        id: resource.id,
+        abacBundle,
+      }),
     ...(options.rateLimit?.create
       ? {
           rateLimit: {

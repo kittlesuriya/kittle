@@ -7,8 +7,11 @@ import {
   TenantScopeViolationError,
   UnsupportedCapabilityError,
 } from "../../foundation/errors"
-import { createTenantScopedPersistenceProvider } from "../scopedPersistence"
 import {
+  createTenantScopedPersistenceProvider,
+} from "../scopedPersistence"
+import {
+  createReadOnlyPersistenceProvider,
   type EntityDescriptor,
   type PersistenceProvider,
   type Repository,
@@ -78,6 +81,22 @@ function makeProvider(
 }
 
 describe("scoped persistence fallback and failure paths", () => {
+  it("decorates read-only providers for adapter-owned session lookup", async () => {
+    const decoratedProviders: PersistenceProvider[] = []
+    const provider = makeProvider(makeRepo(), {
+      onPersistenceProviderDecorated: (decorated: PersistenceProvider) => {
+        decoratedProviders.push(decorated)
+      },
+    })
+
+    const readOnly = createReadOnlyPersistenceProvider(provider)
+
+    expect(decoratedProviders).toEqual([readOnly])
+    await expect(
+      decoratedProviders[0]!.repository(entity).delete("1")
+    ).rejects.toThrow("Read operations cannot perform persistence mutations.")
+  })
+
   it("requires expectedVersion for every versioned scoped mutation", async () => {
     const repo = makeRepo({
       deleteWhere: vi.fn(async () => ({ deletedCount: 1 })),
@@ -91,6 +110,33 @@ describe("scoped persistence fallback and failure paths", () => {
       "expectedVersion"
     )
     await expect(scoped.delete("1")).rejects.toThrow("expectedVersion")
+  })
+
+  it("rejects computed display fields from scoped persistence writes", async () => {
+    type ComputedRow = Row & { displayName: string }
+    const computedEntity: EntityDescriptor<ComputedRow> = {
+      ...entity,
+      fields: {
+        ...entity.fields,
+        displayName: { type: "string", computed: true },
+      },
+    }
+    const insert = vi.fn()
+    const update = vi.fn()
+    const repo = makeRepo({ insert, update })
+    const scoped = createTenantScopedPersistenceProvider(
+      makeProvider(repo),
+      "tenant-a"
+    ).repository(computedEntity)
+
+    await expect(scoped.insert({ displayName: "Ada" })).rejects.toThrow(
+      "Cannot persist computed field"
+    )
+    await expect(
+      scoped.update("1", { displayName: "Ada" }, occ)
+    ).rejects.toThrow("Cannot persist computed field")
+    expect(insert).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
   })
 
   it.each([

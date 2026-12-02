@@ -2,7 +2,6 @@
 import type { OperationDefinition } from "kittle-core/operation"
 import {
   ConfigurationError,
-  assertAbacSecurityDigest,
   ConflictError,
   hasRecordDependentFieldWrite,
   NotFoundError,
@@ -12,6 +11,7 @@ import {
   type PredicateNode,
 } from "kittle-core/domain"
 import { createFrameworkWriteHandler } from "../createFrameworkWriteHandler"
+import { resolveOperationAbacBundle } from "../operationAbacBundle"
 import { frameworkJson } from "../handleFrameworkCoreError"
 import type {
   CrudShared,
@@ -120,7 +120,8 @@ export function createUpdateHandler<
       const actionScope = await resolveActionScopeForSession(
         options,
         session,
-        "update"
+        "update",
+        resolveOperationAbacBundle(operation) ?? null
       )
       const patch = input.patch as Partial<TRow>
       let filter: PredicateNode = Predicate.eq(
@@ -207,7 +208,8 @@ export function createUpdateHandler<
         const actionScope = await resolveActionScopeForSession(
           options,
           session,
-          "update"
+          "update",
+          resolveOperationAbacBundle(operation) ?? null
         )
         let patch = input.patch as Partial<TRow>
         let filter: PredicateNode = Predicate.eq(
@@ -287,7 +289,8 @@ export function createUpdateHandler<
         entity,
         session,
         input.id,
-        operation.persistence
+        operation.persistence,
+        resolveOperationAbacBundle(operation) ?? null
       )
       if (!readable)
         return {
@@ -295,16 +298,7 @@ export function createUpdateHandler<
           reason: "UPDATED_OUTSIDE_READ_SCOPE",
         }
 
-      const bundle =
-        session.actor &&
-        !canUseOwnerBypass(options.adapterDeps, options.scope.scope, session)
-          ? await options.adapterDeps.resolveAbacBundle({
-              scope: options.scope.scope,
-              moduleKey: options.moduleKey,
-              session,
-            })
-          : undefined
-      if (bundle) await assertAbacSecurityDigest(bundle)
+      const bundle = resolveOperationAbacBundle(operation)
       const overrides = bundle
         ? resolveFieldReadOverrides({
             policies: bundle.policies,
@@ -387,13 +381,8 @@ export function createUpdateHandler<
               session
             )
           ) {
-            const bundle = await options.adapterDeps.resolveAbacBundle({
-              scope: options.scope.scope,
-              moduleKey: options.moduleKey,
-              session,
-            })
+            const bundle = resolveOperationAbacBundle(operation)
             if (bundle) {
-              await assertAbacSecurityDigest(bundle)
               // Record-dependent field-write decisions must be fenced by
               // optimistic concurrency or the row can change between the field
               // decision and the mutation.
@@ -491,12 +480,13 @@ export function createUpdateHandler<
           : {}),
       }
     },
-    recoverCommittedResponse: async ({ resource, session }) =>
+    recoverCommittedResponse: async ({ resource, session, abacBundle }) =>
       buildCommittedReadResponse({
         options,
         entity,
         session,
         id: resource.id,
+        abacBundle,
         ...(resource.version !== undefined
           ? { resourceVersion: resource.version }
           : {}),
@@ -529,13 +519,18 @@ export function createUpdateHandler<
       : {}),
     createPersistence: options.createPersistence,
     definition,
-    resolveExistingRecord: async ({ validated, session }) => {
+    resolveExistingRecord: async ({ validated, session, abacBundle }) => {
       const id = (validated.validatedParams as { id: string }).id
       const existing = await loadExistingRecord(
         options,
         id,
         session,
-        await resolveActionScopeForSession(options, session, "update")
+        await resolveActionScopeForSession(
+          options,
+          session,
+          "update",
+          abacBundle
+        )
       )
       if (!existing) throw new NotFoundError(`${entity.name} not found`)
       return existing

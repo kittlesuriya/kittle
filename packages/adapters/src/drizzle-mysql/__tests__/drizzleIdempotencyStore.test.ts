@@ -69,7 +69,7 @@ function createSimulation() {
 
 describe("DrizzleMySqlIdempotencyStore", () => {
   it("acquires a new reservation", async () => {
-    const { db } = createSimulation()
+    const { db, rows } = createSimulation()
     const store = new DrizzleMySqlIdempotencyStore(db, idempotencyTable)
     const result = await store.acquire({
       scope: "test",
@@ -79,6 +79,35 @@ describe("DrizzleMySqlIdempotencyStore", () => {
     })
     expect(result.outcome).toBe("acquired")
     expect(result).toHaveProperty("token")
+    expect([...rows.values()][0]?.scope).toBe("test")
+  })
+
+  it("bounds long MySQL scopes while replaying with the original scope", async () => {
+    const { db, rows } = createSimulation()
+    const store = new DrizzleMySqlIdempotencyStore(db, idempotencyTable)
+    const scope = `tenant:${"x".repeat(220)}`
+    const request = {
+      scope,
+      key: "k1",
+      fingerprint: "fp1",
+      leaseDurationMs: 30_000,
+    }
+
+    await expect(store.acquire(request)).resolves.toMatchObject({
+      outcome: "acquired",
+    })
+    const stored = [...rows.values()][0]!
+    expect(stored.scope).toMatch(/^mysql-idempotency-scope:v1:[a-f0-9]{64}$/)
+    expect(String(stored.scope).length).toBeLessThanOrEqual(191)
+    Object.assign(stored, {
+      status: "completed",
+      result: JSON.stringify({ ok: true }),
+    })
+
+    await expect(store.acquire(request)).resolves.toEqual({
+      outcome: "replay",
+      result: { ok: true },
+    })
   })
 
   it("returns replay when completed with same fingerprint", async () => {

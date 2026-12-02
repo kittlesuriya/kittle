@@ -25,7 +25,11 @@ import type {
   DrizzleColumnMap,
   DrizzlePredicateCompiler,
 } from "./drizzlePredicateCompiler"
-import { DrizzlePredicateCompiler as DefaultDrizzlePredicateCompiler } from "./drizzlePredicateCompiler"
+import {
+  assertNoComputedEntityFields,
+  DrizzlePredicateCompiler as DefaultDrizzlePredicateCompiler,
+  getEntityColumnSelection,
+} from "./drizzlePredicateCompiler"
 import {
   BusinessRuleError,
   ConflictError,
@@ -331,6 +335,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
     new DefaultDrizzlePredicateCompiler(args.columnMap)
   const primaryKey = resolvePrimaryKey(args.entity, args.columnMap)
   const primaryKeyColumn = args.columnMap[primaryKey]!
+  const selectFields = getEntityColumnSelection(args.entity, args.columnMap)
   const versionField = resolveVersionField(args.entity)
   const fallbackSortColumn = args.columnMap.createdAt ?? primaryKeyColumn
   const maxPageSize = args.maxPageSize ?? DEFAULT_MAX_PAGE_SIZE
@@ -391,7 +396,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
         primaryKeyColumn
       )
       const rows = await args.db
-        .select()
+        .select(selectFields)
         .from(args.table)
         .where(whereClause)
         .orderBy(orderBy)
@@ -406,6 +411,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       }
     },
     async insert(data: Partial<T>): Promise<T> {
+      assertNoComputedEntityFields(args.entity, data)
       try {
         await args.db.insert(args.table).values(data)
       } catch (error) {
@@ -434,6 +440,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       data: Partial<T>,
       options?: UpdateWhereOptions
     ): Promise<T> {
+      assertNoComputedEntityFields(args.entity, data)
       assertVersionedWriteHasExpectedVersion(
         args.entity as unknown as EntityDescriptor<unknown>,
         options
@@ -457,6 +464,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       data: Partial<T>,
       options?: UpdateWhereOptions
     ): Promise<{ updatedCount: number }> {
+      assertNoComputedEntityFields(args.entity, data)
       guardEmptyPredicate(filter, "updateOneWhere", args.entity.name)
       guardAllRowDestructive(filter, "updateOneWhere", args.entity.name)
       assertVersionedWriteHasExpectedVersion(
@@ -535,6 +543,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       data: Partial<T>,
       options?: UpdateWhereOptions
     ): Promise<number> {
+      assertNoComputedEntityFields(args.entity, data)
       guardEmptyPredicate(filter, "updateManyWhere", args.entity.name)
       guardAllRowDestructive(filter, "updateManyWhere", args.entity.name)
       assertVersionedWriteHasExpectedVersion(

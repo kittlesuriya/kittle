@@ -180,9 +180,12 @@ describe("CRUD mutation and read scopes", () => {
       record: { ...row, name: "after" },
       changedFields: ["name"],
     })
-    const handler = createUpdateHandler(
-      makeShared(await makeOptions(repository, "update"))
+    const options = await makeOptions(repository, "update")
+    const resolveAbacBundle = vi.spyOn(
+      options.adapterDeps,
+      "resolveAbacBundle"
     )
+    const handler = createUpdateHandler(makeShared(options))
 
     const response = await handler(
       new Request(`https://example.test/items/${id}`, {
@@ -201,6 +204,17 @@ describe("CRUD mutation and read scopes", () => {
       reason: "UPDATED_OUTSIDE_READ_SCOPE",
     })
     expect(body).not.toHaveProperty("name")
+    expect(resolveAbacBundle).toHaveBeenCalledTimes(1)
+
+    await handler(
+      new Request(`https://example.test/items/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: "again" }),
+        headers: { "content-type": "application/json", "if-match": "1" },
+      }),
+      { params: Promise.resolve({ id }) }
+    )
+    expect(resolveAbacBundle).toHaveBeenCalledTimes(2)
   })
 
   it("deletes when delete is allowed but read is denied", async () => {

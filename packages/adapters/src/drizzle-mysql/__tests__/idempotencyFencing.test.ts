@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { mysqlTable, text } from "drizzle-orm/mysql-core"
+import {
+  mysqlTable,
+  text,
+  type AnyMySqlTable,
+} from "drizzle-orm/mysql-core"
 import { MySqlDialect } from "drizzle-orm/mysql-core/dialect"
 import type { SQL } from "drizzle-orm"
 import { ConflictError } from "kittle-core/domain"
@@ -49,12 +53,16 @@ function completedRow(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function createHarness(options: {
-  insertError?: unknown
-  selectRows?: unknown[][]
-  updateResult?: unknown
-} = {}) {
+function createHarness(
+  options: {
+    insertError?: unknown
+    selectRows?: unknown[][]
+    updateResult?: unknown
+  } = {},
+  table: AnyMySqlTable = idempotencyTable
+) {
   let selectIndex = 0
+  let updateCalls = 0
   const whereArgs: unknown[] = []
   const db = {
     insert: () => ({
@@ -74,17 +82,20 @@ function createHarness(options: {
         }),
       }),
     }),
-    update: () => ({
-      set: () => ({
-        where: async (where: unknown) => {
-          whereArgs.push(where)
-          return options.updateResult ?? { affectedRows: 1 }
-        },
-      }),
-    }),
+    update: () => {
+      updateCalls++
+      return {
+        set: () => ({
+          where: async (where: unknown) => {
+            whereArgs.push(where)
+            return options.updateResult ?? { affectedRows: 1 }
+          },
+        }),
+      }
+    },
   } as unknown as DrizzleSessionLike
-  const store = new DrizzleMySqlIdempotencyStore(db, idempotencyTable)
-  return { store, db, whereArgs }
+  const store = new DrizzleMySqlIdempotencyStore(db, table)
+  return { store, db, whereArgs, updateCalls: () => updateCalls }
 }
 
 describe("MySQL idempotency fencing", () => {
@@ -167,13 +178,24 @@ describe("MySQL idempotency fencing", () => {
       pendingInvalidations: JSON.stringify(["orders:list"]),
       result: null,
     }
-    const { store, whereArgs } = createHarness({
-      selectRows: [[row]],
+    const claimToken = "claim-token"
+    const { store, whereArgs, updateCalls } = createHarness({
+      selectRows: [
+        [row],
+        [
+          {
+            ...row,
+            finalizerClaimToken: claimToken,
+            finalizerClaimOwner: "finalizer-1",
+          },
+        ],
+      ],
       updateResult: { affectedRows: 1 },
     })
     const claimed = await store.claimPendingInvalidations({
       claimOwner: "finalizer-1",
       leaseMs: 30_000,
+      claimToken,
     })
     expect(claimed).toHaveLength(1)
     expect(claimed[0]).toMatchObject({
@@ -181,15 +203,67 @@ describe("MySQL idempotency fencing", () => {
       key: row.key,
       token: row.token,
     })
+    expect(updateCalls()).toBe(1)
     // The claim UPDATE must fence on the exact (scope, key, token) row —
     // a global claim predicate could steal another reservation's obligations.
-    const claimWhere = whereArgs[whereArgs.length - 1] as SQL<unknown>
+    const claimWhere = whereArgs[0] as SQL<unknown>
     const rendered = dialect.sqlToQuery(claimWhere)
     expect(rendered.sql).toContain("scope")
     expect(rendered.sql).toContain("token")
     expect(rendered.params).toContain(row.scope)
     expect(rendered.params).toContain(row.key)
     expect(rendered.params).toContain(row.token)
+  })
+
+  it("uses mapped identifiers and claims a batch with one UPDATE", async () => {
+    const mappedTable = mysqlTable("mapped_idempotency", {
+      scope: text("request_scope"),
+      key: text("key"),
+      fingerprint: text("request_fingerprint"),
+      token: text("lease_token"),
+      status: text("state"),
+      result: text("response_body"),
+      pendingInvalidations: text("invalidation_payload"),
+      finalizerClaimOwner: text("claim_owner"),
+      finalizerClaimToken: text("claim_token"),
+      finalizerClaimExpiresAt: text("claim_expires_at"),
+    })
+    const candidates = Array.from({ length: 3 }, (_, index) => ({
+      scope: "scope",
+      key: `key-${index}`,
+      fingerprint: `fingerprint-${index}`,
+      token: `token-${index}`,
+      status: "business-committed",
+      pendingInvalidations: JSON.stringify([`tag-${index}`]),
+      result: null,
+    }))
+    const claimToken = "batch-claim-token"
+    const claimedRows = candidates.map((row) => ({
+      ...row,
+      finalizerClaimOwner: "finalizer-1",
+      finalizerClaimToken: claimToken,
+    }))
+    const { store, whereArgs, updateCalls } = createHarness(
+      {
+        selectRows: [candidates, claimedRows],
+        updateResult: { affectedRows: candidates.length },
+      },
+      mappedTable
+    )
+
+    const claimed = await store.claimPendingInvalidations({
+      claimOwner: "finalizer-1",
+      leaseMs: 30_000,
+      claimToken,
+    })
+
+    expect(claimed).toHaveLength(3)
+    expect(updateCalls()).toBe(1)
+    const rendered = dialect.sqlToQuery(whereArgs[0] as SQL<unknown>)
+    expect(rendered.sql).toContain("`request_scope`")
+    expect(rendered.sql).toContain("`key`")
+    expect(rendered.sql).toContain("`lease_token`")
+    expect(rendered.sql).toContain("`invalidation_payload`")
   })
 
   it("commits the receipt inside the caller's transaction session", async () => {

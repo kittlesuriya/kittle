@@ -10,6 +10,7 @@ import {
   FrameworkCoreError,
   INTERNAL_SERVER_ERROR_NUMERIC_CODE,
   NotFoundError,
+  OptimisticConcurrencyError,
   RateLimitError,
   RuntimeCapabilityError,
   UnauthorizedError,
@@ -115,6 +116,17 @@ export function createFrameworkErrorHandler(
           numericCode: error.numericCode,
         },
         { status: 404 }
+      )
+    }
+
+    if (error instanceof OptimisticConcurrencyError) {
+      return json(
+        {
+          error: "Conflict",
+          code: error.code,
+          numericCode: error.numericCode,
+        },
+        { status: 409 }
       )
     }
 

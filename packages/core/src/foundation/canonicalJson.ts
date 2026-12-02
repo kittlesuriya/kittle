@@ -7,6 +7,8 @@ export const MAX_DURABLE_JSON_STRING_BYTES = 65_536
 export const MAX_DURABLE_JSON_TOTAL_KEYS = 10_000
 export const MAX_DURABLE_JSON_SERIALIZED_BYTES = 1024 * 1024
 
+const UTF8_ENCODER = new TextEncoder()
+
 export class CanonicalJsonError extends Error {
   override readonly name = "CanonicalJsonError"
 
@@ -144,7 +146,7 @@ export function assertDurableJson(label: string, value: unknown): void {
     }
     if (entry === null) return
     if (typeof entry === "string") {
-      const bytes = new TextEncoder().encode(entry).byteLength
+      const bytes = UTF8_ENCODER.encode(entry).byteLength
       if (bytes > MAX_DURABLE_JSON_STRING_BYTES) {
         throw new CanonicalJsonError(
           `${label} contains a string longer than ${MAX_DURABLE_JSON_STRING_BYTES} bytes`
@@ -191,7 +193,7 @@ export function assertDurableJson(label: string, value: unknown): void {
         `${label} exceeds the maximum of ${MAX_DURABLE_JSON_TOTAL_KEYS} total keys`
       )
     for (const key of keys) {
-      const keyBytes = new TextEncoder().encode(key).byteLength
+      const keyBytes = UTF8_ENCODER.encode(key).byteLength
       if (keyBytes > MAX_DURABLE_JSON_STRING_BYTES)
         throw new CanonicalJsonError(
           `${label} contains a key longer than ${MAX_DURABLE_JSON_STRING_BYTES} bytes`
@@ -203,7 +205,7 @@ export function assertDurableJson(label: string, value: unknown): void {
   visit(value, 0)
   const serialized = JSON.stringify(value)
   if (serialized !== undefined)
-    budget.totalBytes += new TextEncoder().encode(serialized).byteLength
+    budget.totalBytes += UTF8_ENCODER.encode(serialized).byteLength
   if (budget.totalBytes > MAX_DURABLE_JSON_SERIALIZED_BYTES)
     throw new CanonicalJsonError(
       `${label} exceeds the maximum of ${MAX_DURABLE_JSON_SERIALIZED_BYTES} serialized bytes`
@@ -230,7 +232,7 @@ export function canonicalJsonString(value: unknown): string {
   const json = JSON.stringify(canonical)
   if (json === undefined)
     throw new CanonicalJsonError("Canonical JSON is not serializable")
-  const bytes = new TextEncoder().encode(json).byteLength
+  const bytes = UTF8_ENCODER.encode(json).byteLength
   if (bytes > MAX_CANONICAL_JSON_BYTES) {
     throw new CanonicalJsonError(
       `Canonical JSON exceeds the maximum of ${MAX_CANONICAL_JSON_BYTES} bytes`

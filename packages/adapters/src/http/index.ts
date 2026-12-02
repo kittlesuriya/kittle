@@ -1,4 +1,6 @@
 export * from "./createFrameworkWriteHandler"
+export * from "./createFrameworkReadHandler"
+export * from "./registerFetchCrudRoutes"
 export * from "./idempotency"
 export * from "./handleFrameworkCoreError"
 export * from "./requestBody"

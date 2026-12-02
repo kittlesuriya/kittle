@@ -99,20 +99,17 @@ export class CacheService {
       // generation-qualified key is intentionally no longer readable.
       await this.set(storageKey, value, ttlMs ?? this.defaultTtlMs)
 
-      // Shared, linearizable generations are the correctness boundary in
-      // critical mode. Physical tag indexes are only needed for best-effort
-      // deletion and otherwise add backend work to every cache fill.
-      if (!this.correctnessCritical) {
-        await Promise.all(
-          tags.map(async (tag) => {
-            try {
-              await this.adapter.addToTag(tag, storageKey)
-            } catch {
-              // Cache tags are an invalidation hint, not a correctness boundary.
-            }
-          })
-        )
-      }
+      // Generation-qualified keys provide correctness. Tag membership is
+      // retained in both modes so invalidation can also reclaim stale entries.
+      await Promise.all(
+        tags.map(async (tag) => {
+          try {
+            await this.adapter.addToTag(tag, storageKey)
+          } catch (error) {
+            this.reportError("addToTag", storageKey, error)
+          }
+        })
+      )
 
       return value
     })()
@@ -197,11 +194,8 @@ export class CacheService {
   async invalidateTag(tag: string): Promise<void> {
     this.requireSharedGeneration([tag])
     await this.advanceTagGeneration(tag)
-    // A shared, linearizable generation advance fences every pre-invalidation
-    // key across all processes. Do not physically delete tag members in the
-    // critical path: a stale tag index must never be allowed to delete a newer
-    // reuse of the same key.
-    if (this.correctnessCritical) return
+    // Generation advancement is the correctness boundary. Physical deletion
+    // only reclaims old entries and remains best effort in both modes.
     try {
       await this.adapter.deleteTag(tag)
     } catch (error) {

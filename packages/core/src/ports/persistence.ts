@@ -32,6 +32,8 @@ export interface FieldDescriptor {
   type: "string" | "number" | "boolean" | "date" | "json"
   nullable?: boolean
   format?: FieldFormat
+  /** Read-only value supplied by a representation hook instead of persistence. */
+  computed?: boolean
 }
 
 export type FieldFormat =
@@ -209,6 +211,9 @@ export function createReadOnlyPersistenceProvider(
         { ...options, accessMode: "read only" }
       )
   }
+  provider.onPersistenceProviderDecorated?.(
+    readOnly as unknown as PersistenceProvider
+  )
   return readOnly
 }
 

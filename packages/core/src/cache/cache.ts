@@ -4,6 +4,8 @@ export const MAX_CACHE_KEY_DEPTH = 100
 export const MAX_CACHE_KEY_KEYS = 10_000
 export const MAX_CACHE_KEY_BYTES = 2 * 1024
 
+const UTF8_ENCODER = new TextEncoder()
+
 function sortBySerialized<T>(items: T[], key: (item: T) => unknown): T[] {
   if (items.length < 2) return items
   return items
@@ -126,7 +128,7 @@ export function buildKey(
   const encoded = [prefix, scope, suffix]
     .map((part) => encodeURIComponent(part))
     .join(":")
-  const bytes = new TextEncoder().encode(encoded).byteLength
+  const bytes = UTF8_ENCODER.encode(encoded).byteLength
   if (bytes > MAX_CACHE_KEY_BYTES) {
     throw new CanonicalJsonError(
       `Cache key exceeds the maximum of ${MAX_CACHE_KEY_BYTES} bytes`

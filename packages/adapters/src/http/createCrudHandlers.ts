@@ -93,7 +93,25 @@ export function createCrudHandlersInternal<
   const deleteHandler = createDeleteHandler(shared)
   return {
     list,
-    detail,
+    detail: async (
+      request: Request,
+      paramsOrContext?:
+        | Record<string, string>
+        | { params?: Promise<unknown> }
+    ) => {
+      const contextParams =
+        paramsOrContext &&
+        "params" in paramsOrContext &&
+        paramsOrContext.params &&
+        typeof paramsOrContext.params === "object" &&
+        "then" in paramsOrContext.params
+          ? await paramsOrContext.params
+          : paramsOrContext
+      return detail(
+        request,
+        (contextParams ?? {}) as Record<string, string>
+      )
+    },
     create: async (request: Request) =>
       routes.create ? create(request) : methodNotAllowed(),
     update: async (

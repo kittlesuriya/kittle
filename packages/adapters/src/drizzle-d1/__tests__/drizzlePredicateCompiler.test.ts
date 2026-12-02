@@ -95,11 +95,11 @@ describe("drizzle predicate compiler", () => {
     )
 
     expect(nullQuery).toEqual({
-      sql: 'COALESCE("drug_formulary"."status" is null, FALSE)',
+      sql: '"drug_formulary"."status" is null',
       params: [],
     })
     expect(notNullQuery).toEqual({
-      sql: 'COALESCE("drug_formulary"."status" is not null, FALSE)',
+      sql: '"drug_formulary"."status" is not null',
       params: [],
     })
     expect(inQuery.params).toEqual(["active"])

@@ -1,6 +1,31 @@
 import type { CacheAdapter } from "kittle-core/cache"
 
 const TAG_PREFIX = "__tag__"
+const DEFAULT_MAX_ENTRIES = 10_000
+const DEFAULT_MAX_TAG_MEMBERSHIPS = 100_000
+const DEFAULT_MAX_RATE_LIMIT_BUCKETS = 50_000
+const DEFAULT_MAX_TAG_GENERATIONS = 50_000
+const PRUNE_EVERY_MUTATIONS = 128
+const PRUNE_BATCH_SIZE = 256
+const VERIFIED_ABAC_BUNDLE = Symbol.for("kittle.verified-abac-bundle")
+const IMMUTABLE_VERIFIED_BUNDLES = new WeakSet<object>()
+
+type CacheValueRecord = {
+  value: unknown
+  expiresAt?: number
+  revision: number
+}
+
+export interface InMemoryCacheAdapterOptions {
+  /** Maximum number of cached values. Least-recently-used values are evicted. */
+  maxEntries?: number
+  /** Maximum number of tag-to-key memberships. New memberships fail when full. */
+  maxTagMemberships?: number
+  /** Maximum active atomic rate-limit buckets. New keys fail when full. */
+  maxRateLimitBuckets?: number
+  /** Maximum distinct tag generations. New tags fail when full. */
+  maxTagGenerations?: number
+}
 
 export class InMemoryCacheAdapter implements CacheAdapter {
   // Synchronous map mutations are atomic within this adapter's event loop, so
@@ -9,54 +34,137 @@ export class InMemoryCacheAdapter implements CacheAdapter {
   // run in more than one process must instead compose it with a shared
   // generation store (SharedGenerationCacheAdapter) and use cacheMode:
   // "shared".
-  // Memory bounds: every map is pruned. `delete`/`deleteTag` remove revisions
-  // and tag memberships immediately; expired values and rate-limit buckets
-  // are swept by an amortized prune (no background timer to manage).
+  // Tag generations are bounded but never evicted: doing so could reuse an
+  // old generation and make stale cache entries visible again.
   readonly capabilities = {
     tagGenerationConsistency: "linearizable" as const,
     coherenceScope: "process" as const,
   }
-  private values = new Map<
-    string,
-    { value: unknown; expiresAt?: number; revision: number }
-  >()
+  private values = new Map<string, CacheValueRecord>()
   private revisions = new Map<string, number>()
   private tags = new Map<string, Map<string, number>>()
+  private tagsByKey = new Map<string, Set<string>>()
+  private tagMembershipCount = 0
   private generations = new Map<string, string>()
   private rateLimitBuckets = new Map<
     string,
     { count: number; resetAt: number }
   >()
   private mutationsSincePrune = 0
-  private static readonly PRUNE_EVERY_MUTATIONS = 128
+  private valueSweepIterator:
+    | Iterator<[string, CacheValueRecord]>
+    | undefined
+  private rateLimitSweepIterator:
+    | Iterator<[string, { count: number; resetAt: number }]>
+    | undefined
+  private readonly maxEntries: number
+  private readonly maxTagMemberships: number
+  private readonly maxRateLimitBuckets: number
+  private readonly maxTagGenerations: number
+
+  constructor(options: InMemoryCacheAdapterOptions = {}) {
+    const limits = {
+      maxEntries: options.maxEntries ?? DEFAULT_MAX_ENTRIES,
+      maxTagMemberships:
+        options.maxTagMemberships ?? DEFAULT_MAX_TAG_MEMBERSHIPS,
+      maxRateLimitBuckets:
+        options.maxRateLimitBuckets ?? DEFAULT_MAX_RATE_LIMIT_BUCKETS,
+      maxTagGenerations:
+        options.maxTagGenerations ?? DEFAULT_MAX_TAG_GENERATIONS,
+    }
+    for (const [name, value] of Object.entries(limits)) {
+      if (!Number.isSafeInteger(value) || value <= 0) {
+        throw new RangeError(`${name} must be a positive safe integer`)
+      }
+    }
+    this.maxEntries = limits.maxEntries
+    this.maxTagMemberships = limits.maxTagMemberships
+    this.maxRateLimitBuckets = limits.maxRateLimitBuckets
+    this.maxTagGenerations = limits.maxTagGenerations
+  }
 
   /**
-   * Removes expired values (with their revisions), tag memberships of keys
-   * that no longer exist, and expired rate-limit buckets.
+   * Sweep a bounded number of records so a mutation never triggers a full-map
+   * scan. Key-to-tag indexes let removals clean memberships without scanning
+   * every tag.
    */
   private pruneExpired(now: number = Date.now()): void {
-    for (const [key, record] of this.values) {
+    this.sweepExpiredValues(now)
+    this.sweepExpiredRateLimitBuckets(now)
+  }
+
+  private sweepExpiredValues(now: number): void {
+    let remaining = PRUNE_BATCH_SIZE
+    while (remaining > 0) {
+      this.valueSweepIterator ??= this.values.entries()
+      const next = this.valueSweepIterator.next()
+      if (next.done) {
+        this.valueSweepIterator = undefined
+        return
+      }
+      const [key, record] = next.value
       if (record.expiresAt !== undefined && record.expiresAt <= now) {
-        this.values.delete(key)
-        this.revisions.delete(key)
+        this.removeValue(key)
       }
+      remaining -= 1
     }
-    for (const [tagKey, keys] of this.tags) {
-      for (const key of keys.keys()) {
-        if (!this.values.has(key)) keys.delete(key)
+  }
+
+  private sweepExpiredRateLimitBuckets(now: number): void {
+    let remaining = PRUNE_BATCH_SIZE
+    while (remaining > 0) {
+      this.rateLimitSweepIterator ??= this.rateLimitBuckets.entries()
+      const next = this.rateLimitSweepIterator.next()
+      if (next.done) {
+        this.rateLimitSweepIterator = undefined
+        return
       }
-      if (keys.size === 0) this.tags.delete(tagKey)
-    }
-    for (const [key, bucket] of this.rateLimitBuckets) {
+      const [key, bucket] = next.value
       if (bucket.resetAt <= now) this.rateLimitBuckets.delete(key)
+      remaining -= 1
     }
+  }
+
+  private removeTagMembership(key: string, tagKey: string): void {
+    const tagKeys = this.tags.get(tagKey)
+    if (tagKeys?.delete(key)) this.tagMembershipCount -= 1
+    if (tagKeys?.size === 0) this.tags.delete(tagKey)
+
+    const keyTags = this.tagsByKey.get(key)
+    keyTags?.delete(tagKey)
+    if (keyTags?.size === 0) this.tagsByKey.delete(key)
+  }
+
+  private removeValue(key: string): void {
+    this.values.delete(key)
+    this.revisions.delete(key)
+    for (const tagKey of this.tagsByKey.get(key) ?? []) {
+      const tagKeys = this.tags.get(tagKey)
+      if (tagKeys?.delete(key)) this.tagMembershipCount -= 1
+      if (tagKeys?.size === 0) this.tags.delete(tagKey)
+    }
+    this.tagsByKey.delete(key)
+  }
+
+  private evictLeastRecentlyUsed(): void {
+    while (this.values.size > this.maxEntries) {
+      const oldestKey = this.values.keys().next().value
+      if (oldestKey === undefined) return
+      this.removeValue(oldestKey)
+    }
+  }
+
+  private markRecentlyUsed(
+    key: string,
+    record: CacheValueRecord
+  ): void {
+    this.values.delete(key)
+    this.values.set(key, record)
   }
 
   private noteMutation(): void {
     this.mutationsSincePrune += 1
-    if (
-      this.mutationsSincePrune >= InMemoryCacheAdapter.PRUNE_EVERY_MUTATIONS
-    ) {
+    if (this.mutationsSincePrune >= PRUNE_EVERY_MUTATIONS) {
       this.mutationsSincePrune = 0
       this.pruneExpired()
     }
@@ -67,22 +175,22 @@ export class InMemoryCacheAdapter implements CacheAdapter {
   }
 
   private clone<T>(value: T): T {
+    if (isDeeplyFrozenVerifiedAbacBundle(value)) return value
     return structuredClone(value)
   }
 
   private pruneIfExpired(key: string): void {
     const record = this.values.get(key)
-    if (this.isExpired(record)) {
-      this.values.delete(key)
-      this.revisions.delete(key)
-    }
+    if (this.isExpired(record)) this.removeValue(key)
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
   async get<T>(key: string): Promise<T | undefined> {
     this.pruneIfExpired(key)
     const record = this.values.get(key)
-    return record ? this.clone(record.value as T) : undefined
+    if (!record) return undefined
+    this.markRecentlyUsed(key, record)
+    return this.clone(record.value as T)
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -96,13 +204,14 @@ export class InMemoryCacheAdapter implements CacheAdapter {
         ? { value, expiresAt: Date.now() + ttlMs, revision }
         : { value, revision }
     )
+    this.evictLeastRecentlyUsed()
     this.noteMutation()
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
   async delete(key: string): Promise<boolean> {
-    const existed = this.values.delete(key)
-    this.revisions.delete(key)
+    const existed = this.values.has(key)
+    this.removeValue(key)
     this.noteMutation()
     return existed
   }
@@ -110,7 +219,10 @@ export class InMemoryCacheAdapter implements CacheAdapter {
   // eslint-disable-next-line @typescript-eslint/require-await
   async has(key: string): Promise<boolean> {
     this.pruneIfExpired(key)
-    return this.values.has(key)
+    const record = this.values.get(key)
+    if (!record) return false
+    this.markRecentlyUsed(key, record)
+    return true
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -118,17 +230,34 @@ export class InMemoryCacheAdapter implements CacheAdapter {
     this.values.clear()
     this.revisions.clear()
     this.tags.clear()
+    this.tagsByKey.clear()
+    this.tagMembershipCount = 0
     this.generations.clear()
     this.rateLimitBuckets.clear()
     this.mutationsSincePrune = 0
+    this.valueSweepIterator = undefined
+    this.rateLimitSweepIterator = undefined
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
   async addToTag(tag: string, key: string): Promise<void> {
     const tagKey = `${TAG_PREFIX}:${tag}`
     const keys = this.tags.get(tagKey) ?? new Map<string, number>()
+    if (
+      !keys.has(key) &&
+      this.tagMembershipCount >= this.maxTagMemberships
+    ) {
+      throw new RangeError(
+        `InMemoryCacheAdapter tag membership limit (${this.maxTagMemberships}) reached`
+      )
+    }
+    if (!keys.has(key)) this.tagMembershipCount += 1
     keys.set(key, this.revisions.get(key) ?? 0)
     this.tags.set(tagKey, keys)
+    const keyTags = this.tagsByKey.get(key) ?? new Set<string>()
+    keyTags.add(tagKey)
+    this.tagsByKey.set(key, keyTags)
+    this.noteMutation()
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -144,8 +273,9 @@ export class InMemoryCacheAdapter implements CacheAdapter {
     if (keys) {
       for (const [key, taggedRevision] of keys) {
         if (taggedRevision === this.values.get(key)?.revision) {
-          this.values.delete(key)
-          this.revisions.delete(key)
+          this.removeValue(key)
+        } else {
+          this.removeTagMembership(key, tagKey)
         }
       }
     }
@@ -161,7 +291,13 @@ export class InMemoryCacheAdapter implements CacheAdapter {
   // A single map update is atomic within this adapter's event loop.
   // eslint-disable-next-line @typescript-eslint/require-await
   async advanceTagGeneration(tag: string): Promise<string> {
-    const next = String(Number(this.generations.get(tag) ?? "0") + 1)
+    const current = this.generations.get(tag)
+    if (current === undefined && this.generations.size >= this.maxTagGenerations) {
+      throw new RangeError(
+        `InMemoryCacheAdapter tag generation limit (${this.maxTagGenerations}) reached`
+      )
+    }
+    const next = String(Number(current ?? "0") + 1)
     this.generations.set(tag, next)
     return next
   }
@@ -174,6 +310,15 @@ export class InMemoryCacheAdapter implements CacheAdapter {
   ): Promise<{ count: number; resetAt: number }> {
     const now = Date.now()
     const current = this.rateLimitBuckets.get(key)
+    if (!current && this.rateLimitBuckets.size >= this.maxRateLimitBuckets) {
+      this.sweepExpiredRateLimitBuckets(now)
+      if (this.rateLimitBuckets.size >= this.maxRateLimitBuckets) {
+        throw new RangeError(
+          `InMemoryCacheAdapter atomic rate-limit bucket limit (${this.maxRateLimitBuckets}) reached`
+        )
+      }
+    }
+
     const bucket =
       current && current.resetAt > now
         ? current
@@ -183,4 +328,34 @@ export class InMemoryCacheAdapter implements CacheAdapter {
     this.noteMutation()
     return { ...bucket }
   }
+}
+
+function isDeeplyFrozenVerifiedAbacBundle(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false
+  if (IMMUTABLE_VERIFIED_BUNDLES.has(value)) return true
+  const brand = Object.getOwnPropertyDescriptor(value, VERIFIED_ABAC_BUNDLE)
+  if (brand?.value !== true || !isDeeplyFrozen(value, new WeakSet())) {
+    return false
+  }
+  IMMUTABLE_VERIFIED_BUNDLES.add(value)
+  return true
+}
+
+function isDeeplyFrozen(value: object, visited: WeakSet<object>): boolean {
+  if (visited.has(value)) return true
+  if (!Object.isFrozen(value)) return false
+  visited.add(value)
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (!descriptor || !("value" in descriptor)) return false
+    const child: unknown = descriptor.value
+    if (
+      child !== null &&
+      (typeof child === "object" || typeof child === "function") &&
+      !isDeeplyFrozen(child, visited)
+    ) {
+      return false
+    }
+  }
+  return true
 }

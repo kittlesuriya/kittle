@@ -1,6 +1,6 @@
 {
   "name": "kittle-core",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "TypeScript reference implementation of a portable application security and execution specification.",
   "keywords": [
     "kittle",

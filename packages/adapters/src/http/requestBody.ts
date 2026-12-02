@@ -4,6 +4,8 @@ import type { HttpRequestMetadata } from "./trustedClientIp"
 
 export const DEFAULT_MAX_JSON_BODY_BYTES = 1024 * 1024
 
+const UTF8_ENCODER = new TextEncoder()
+
 export class InvalidJsonError extends Error {
   readonly code = "INVALID_JSON"
   readonly numericCode = 1003
@@ -157,7 +159,7 @@ export function parseUniqueQueryParameters(
     if (Object.hasOwn(query, key))
       throw new ValidationError(`Duplicate query parameter: ${key}`)
     if (
-      new TextEncoder().encode(value).byteLength >
+      UTF8_ENCODER.encode(value).byteLength >
       DEFAULT_MAX_QUERY_PARAMETER_BYTES
     ) {
       throw new ValidationError(

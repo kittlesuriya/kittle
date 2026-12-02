@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   assertAbacSecurityDigest,
   assertVerifiedAbacBundle,
@@ -60,6 +60,21 @@ describe("assertVerifiedAbacBundle", () => {
     expect(Object.isFrozen(verified.context)).toBe(true)
 
     await expect(assertAbacSecurityDigest(verified)).resolves.toBeUndefined()
+  })
+
+  it("does not recompute the digest for the same factory-produced bundle", async () => {
+    const digest = vi.spyOn(crypto.subtle, "digest")
+    try {
+      const verified = await bindAbacSecurityDigest(rawBundle())
+      const callsAfterBinding = digest.mock.calls.length
+
+      await assertAbacSecurityDigest(verified)
+      await assertAbacSecurityDigest(verified)
+
+      expect(digest).toHaveBeenCalledTimes(callsAfterBinding)
+    } finally {
+      digest.mockRestore()
+    }
   })
 
   it("assertAbacSecurityDigest agrees with the brand check on forged bundles", async () => {

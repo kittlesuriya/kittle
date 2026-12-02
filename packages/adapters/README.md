@@ -21,14 +21,16 @@ driver required by the selected dialect and use the matching Drizzle runtime:
 | MySQL         | `kittle-adapters/drizzle-mysql` | matching Drizzle MySQL driver        |
 
 Migrations are application-owned. `drizzle-kit` is useful during development
-but is not required at runtime.
+but is not required at runtime. Map persisted entity fields to Drizzle columns;
+fields marked `computed: true` are read-only representation values and are
+supplied by representation hooks instead.
 
 ## Entry points
 
 | Import                          | Contents                                                                                         |
 | ------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `kittle-adapters`               | Main barrel: HTTP, cache, server, and D1 exports. PostgreSQL is namespaced as `drizzlePg`.       |
-| `kittle-adapters/http`          | `CRUD`, custom write handlers, request parsing, error serialization, and idempotency finalizers. |
+| `kittle-adapters/http`          | `CRUD`, generic read/write handlers, Fetch route registration, request parsing, and error serialization. |
 | `kittle-adapters/server`        | `FrameworkAdapterDeps`, authorized repositories, and server-side ABAC helpers.                   |
 | `kittle-adapters/drizzle-pg`    | PostgreSQL provider, registry, repositories, sinks, idempotency, jobs, and schedules.            |
 | `kittle-adapters/drizzle-d1`    | D1 provider, atomic batches, repositories, sinks, idempotency, jobs, and schedules.              |
@@ -96,7 +98,8 @@ their validation, authorization, idempotency, and error-exposure rules.
 ### PostgreSQL
 
 PostgreSQL supports interactive transactions. Register every entity touched by
-operations and map every declared field to a Drizzle column.
+operations and map every persisted field to a Drizzle column. Computed
+representation fields do not require a database column.
 
 ```ts
 import { drizzle } from "drizzle-orm/node-postgres"
@@ -210,7 +213,7 @@ const handlers = CRUD(taskEntity, {
 
 app.get("/tasks", (request) => handlers.list(request))
 app.get("/tasks/:id", (request, context) =>
-  handlers.detail(request, context.params)
+  handlers.detail(request, context)
 )
 app.post("/tasks", (request) => handlers.create(request))
 app.patch("/tasks/:id", (request, context) => handlers.update(request, context))
@@ -223,6 +226,29 @@ CRUD handlers enforce the entity's validation, tenancy, capability, ABAC,
 field-access, rate-limit, cache, audit, outbox, idempotency, and concurrency
 configuration. The application still owns route prefixes, authentication, and
 framework-specific middleware.
+
+Custom read actions can use `createFrameworkReadHandler`. It accepts a
+read-operation definition, validated request inputs, dynamic capability
+resolution, optional rate limiting, and a `toResponse` callback for streaming
+or other non-JSON responses. Its operation receives read-only, tenant-scoped
+persistence. Public write actions remain opt-in through
+`createFrameworkWriteHandler({ allowPublicWrites: true, ... })` and require
+rate limiting.
+
+For framework-neutral route binding, `registerFetchCrudRoutes` accepts a
+`FetchRouteRegistrar` with a `register(method, path, handler)` method:
+
+```ts
+registerFetchCrudRoutes({
+  registrar,
+  handlers,
+  routes: {
+    list: { method: "GET", path: "/tasks" },
+    detail: { method: "GET", path: "/tasks/:id" },
+  },
+  prefix: "/api",
+})
+```
 
 ### Error responses
 
@@ -337,7 +363,15 @@ lifetime of the process, or reuses the supplied `cacheAdapter`, and cache hits
 perform no database reads. `inMemory` becomes unsafe as soon as a second
 worker, instance, or out-of-process writer can mutate the same rows; use
 `shared` there. A process-local adapter is rejected in `shared`, and a shared
-or eventual adapter is rejected in `inMemory`.
+or eventual adapter is rejected in `inMemory`. The adapter retains at most
+10,000 cached values by default and evicts the least-recently-used value when
+that limit is reached; configure `maxEntries` to change it. Atomic rate-limit
+buckets and tag generations are capped at 50,000 each by default, and tag
+memberships at 100,000. Active rate-limit buckets and generations are never
+evicted; new buckets, generations, or memberships fail closed at capacity.
+Tune `maxRateLimitBuckets`, `maxTagGenerations`, and `maxTagMemberships` for
+the deployment. Best-effort rate-limit buckets use ordinary cache entries and
+may be evicted under the cached-value limit.
 
 | Adapter                        | Behavior                                | Appropriate for                                |
 | ------------------------------ | --------------------------------------- | ---------------------------------------------- |

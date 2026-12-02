@@ -1,4 +1,9 @@
-import { sql } from "drizzle-orm"
+import {
+  getTableColumns,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm"
 import type { AnyMySqlTable } from "drizzle-orm/mysql-core"
 import type {
   ClaimedPendingInvalidation,
@@ -18,6 +23,20 @@ import { getDrizzleSession } from "./drizzlePersistenceProvider"
 const DEFAULT_LEASE_DURATION_MS = 30_000
 const MIN_LEASE_DURATION_MS = 1
 const MAX_LEASE_DURATION_MS = 24 * 60 * 60 * 1_000
+const MAX_MYSQL_SCOPE_LENGTH = 191
+const UTF8_ENCODER = new TextEncoder()
+
+async function boundMySqlScope(scope: string): Promise<string> {
+  if (scope.length <= MAX_MYSQL_SCOPE_LENGTH) return scope
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    UTF8_ENCODER.encode(`mysql-idempotency-scope:v1\0${scope}`)
+  )
+  const hex = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("")
+  return `mysql-idempotency-scope:v1:${hex}`
+}
 
 function findMysqlProperty(
   error: unknown,
@@ -37,27 +56,52 @@ function findMysqlProperty(
   return undefined
 }
 
+function reservationIdentityPredicate(
+  rows: Record<string, unknown>[],
+  columns: Record<string, AnyColumn>
+): SQL<unknown> {
+  return sql`(${sql.join(
+    rows.map(
+      (row) =>
+        sql`(${columns.scope} = ${row.scope} AND ${columns.key} = ${row.key} AND ${columns.token} = ${row.token})`
+    ),
+    sql` OR `
+  )})`
+}
+
+function reservationIdentityKey(row: Record<string, unknown>): string {
+  return JSON.stringify([row.scope, row.key, row.token]) ?? "[]"
+}
+
 export class DrizzleMySqlIdempotencyStore<TResult>
   implements
     TransactionalIdempotencyPort<TResult>,
     IdempotencyFinalizationPort<TResult>
 {
+  private readonly columns: Record<string, AnyColumn>
+
   constructor(
     private readonly db: DrizzleSessionLike,
     private readonly table: AnyMySqlTable
-  ) {}
+  ) {
+    this.columns = getTableColumns(table)
+  }
 
   async acquire(
     request: IdempotencyRequest
   ): Promise<IdempotencyAcquireResult<TResult>> {
     const leaseDurationMs = validateLeaseDuration(request.leaseDurationMs)
+    const scopedRequest = {
+      ...request,
+      scope: await boundMySqlScope(request.scope),
+    }
     const token = crypto.randomUUID()
     try {
       await this.db.insert(this.table).values({
         id: crypto.randomUUID(),
-        scope: request.scope,
-        key: request.key,
-        fingerprint: request.fingerprint,
+        scope: scopedRequest.scope,
+        key: scopedRequest.key,
+        fingerprint: scopedRequest.fingerprint,
         token,
         status: "in-progress",
         result: null,
@@ -69,24 +113,30 @@ export class DrizzleMySqlIdempotencyStore<TResult>
       const [existing] = await this.db
         .select()
         .from(this.table)
-        .where(sql`scope = ${request.scope} AND key = ${request.key}`)
+        .where(
+          sql`${this.columns.scope} = ${scopedRequest.scope} AND ${this.columns.key} = ${scopedRequest.key}`
+        )
         .limit(1)
       const row = existing as Record<string, unknown> | undefined
       if (!row) throw error
       let resolved: IdempotencyAcquireResult<TResult> | undefined
       try {
-        resolved = resolveExisting<TResult>(request, row, leaseDurationMs)
+        resolved = resolveExisting<TResult>(
+          scopedRequest,
+          row,
+          leaseDurationMs
+        )
       } catch (error) {
         await this.db
           .update(this.table)
           .set({ status: "poisoned" })
           .where(
-            sql`scope = ${row.scope} AND key = ${row.key} AND token = ${row.token} AND status = 'business-committed'`
+            sql`${this.columns.scope} = ${row.scope} AND ${this.columns.key} = ${row.key} AND ${this.columns.token} = ${row.token} AND ${this.columns.status} = 'business-committed'`
           )
         throw error
       }
       if (resolved) return resolved
-      return this.takeoverOrRecheck(request, leaseDurationMs)
+      return this.takeoverOrRecheck(scopedRequest, leaseDurationMs)
     }
   }
 
@@ -102,14 +152,16 @@ export class DrizzleMySqlIdempotencyStore<TResult>
         createdAt: sql`NOW()`,
       })
       .where(
-        sql`scope = ${request.scope} AND key = ${request.key} AND fingerprint = ${request.fingerprint} AND status = 'in-progress' AND created_at < NOW() - INTERVAL ${leaseDurationMs} MILLISECOND`
+        sql`${this.columns.scope} = ${request.scope} AND ${this.columns.key} = ${request.key} AND ${this.columns.fingerprint} = ${request.fingerprint} AND ${this.columns.status} = 'in-progress' AND ${this.columns.createdAt} < NOW() - INTERVAL ${leaseDurationMs} MILLISECOND`
       )
     if (getAffectedRows(updated) === 1)
       return { outcome: "acquired", token: takeoverToken }
     const [current] = await this.db
       .select()
       .from(this.table)
-      .where(sql`scope = ${request.scope} AND key = ${request.key}`)
+      .where(
+        sql`${this.columns.scope} = ${request.scope} AND ${this.columns.key} = ${request.key}`
+      )
       .limit(1)
     const currentRow = current as Record<string, unknown> | undefined
     if (!currentRow) return { outcome: "in-progress" }
@@ -124,7 +176,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
         .update(this.table)
         .set({ status: "poisoned" })
         .where(
-          sql`scope = ${currentRow.scope} AND key = ${currentRow.key} AND token = ${currentRow.token} AND status = 'business-committed'`
+          sql`${this.columns.scope} = ${currentRow.scope} AND ${this.columns.key} = ${currentRow.key} AND ${this.columns.token} = ${currentRow.token} AND ${this.columns.status} = 'business-committed'`
         )
       throw error
     }
@@ -138,11 +190,12 @@ export class DrizzleMySqlIdempotencyStore<TResult>
     leaseDurationMs?: number
   }): Promise<void> {
     validateLeaseDuration(lease.leaseDurationMs)
+    const scope = await boundMySqlScope(lease.scope)
     const updated = await this.db
       .update(this.table)
       .set({ createdAt: sql`NOW()` })
       .where(
-        sql`scope = ${lease.scope} AND key = ${lease.key} AND fingerprint = ${lease.fingerprint} AND token = ${lease.token} AND status = 'in-progress'`
+        sql`${this.columns.scope} = ${scope} AND ${this.columns.key} = ${lease.key} AND ${this.columns.fingerprint} = ${lease.fingerprint} AND ${this.columns.token} = ${lease.token} AND ${this.columns.status} = 'in-progress'`
       )
     if (getAffectedRows(updated) !== 1)
       throw new Error("Idempotency lease renewal lost ownership")
@@ -153,6 +206,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
     persistence: PersistenceProvider
   ): Promise<void> {
     const session = getDrizzleSession(persistence)
+    const scope = await boundMySqlScope(completion.scope)
     const updated = await session
       .update(this.table)
       .set({
@@ -168,7 +222,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
         completedAt: sql`NOW()`,
       })
       .where(
-        sql`scope = ${completion.scope} AND key = ${completion.key} AND fingerprint = ${completion.fingerprint} AND token = ${completion.token} AND status = 'in-progress'`
+        sql`${this.columns.scope} = ${scope} AND ${this.columns.key} = ${completion.key} AND ${this.columns.fingerprint} = ${completion.fingerprint} AND ${this.columns.token} = ${completion.token} AND ${this.columns.status} = 'in-progress'`
       )
     if (getAffectedRows(updated) !== 1) {
       throw new ConflictError(
@@ -184,7 +238,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
       .select()
       .from(this.table)
       .where(
-        sql`status = 'business-committed' AND pending_invalidations IS NOT NULL`
+        sql`${this.columns.status} = 'business-committed' AND ${this.columns.pendingInvalidations} IS NOT NULL`
       )
       .limit(limit)
     const pending: import("kittle-core/ports").PendingInvalidation[] = []
@@ -213,7 +267,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
           .update(this.table)
           .set({ status: "poisoned" })
           .where(
-            sql`scope = ${row.scope} AND key = ${row.key} AND token = ${row.token} AND status = 'business-committed'`
+            sql`${this.columns.scope} = ${row.scope} AND ${this.columns.key} = ${row.key} AND ${this.columns.token} = ${row.token} AND ${this.columns.status} = 'business-committed'`
           )
       }
     }
@@ -235,56 +289,95 @@ export class DrizzleMySqlIdempotencyStore<TResult>
       .select()
       .from(this.table)
       .where(
-        sql`status = 'business-committed' AND pending_invalidations IS NOT NULL AND (finalizer_claim_expires_at IS NULL OR finalizer_claim_expires_at < NOW())`
+        sql`${this.columns.status} = 'business-committed' AND ${this.columns.pendingInvalidations} IS NOT NULL AND (${this.columns.finalizerClaimExpiresAt} IS NULL OR ${this.columns.finalizerClaimExpiresAt} < NOW())`
       )
       .limit(limit)
-    const claimed: ClaimedPendingInvalidation[] = []
+    const candidates: Array<{
+      row: Record<string, unknown>
+      invalidations: string[]
+      result: unknown
+    }> = []
+    const malformedRows: Record<string, unknown>[] = []
+
     for (const rawRow of rows) {
       const row = rawRow as Record<string, unknown>
-      let invalidations: string[]
       try {
-        invalidations = parseInvalidations(row.pendingInvalidations)
+        const invalidations = parseInvalidations(row.pendingInvalidations)
+        const result: unknown =
+          typeof row.result === "string"
+            ? (() => {
+                try {
+                  return JSON.parse(row.result) as unknown
+                } catch {
+                  return null
+                }
+              })()
+            : null
+        candidates.push({ row, invalidations, result })
       } catch {
-        await this.db
-          .update(this.table)
-          .set({ status: "poisoned" })
-          .where(
-            sql`scope = ${row.scope} AND key = ${row.key} AND token = ${row.token} AND status = 'business-committed'`
-          )
-        continue
+        malformedRows.push(row)
       }
-      const result: unknown =
-        typeof row.result === "string"
-          ? (() => {
-              try {
-                return JSON.parse(row.result) as unknown
-              } catch {
-                return null
-              }
-            })()
-          : null
-      const updated = await this.db
+    }
+
+    if (malformedRows.length > 0) {
+      const malformedMatch = reservationIdentityPredicate(
+        malformedRows,
+        this.columns
+      )
+      await this.db
         .update(this.table)
-        .set({
-          finalizerClaimOwner: args.claimOwner,
-          finalizerClaimToken: claimToken,
-          finalizerClaimExpiresAt: sql`NOW() + INTERVAL ${leaseMs} MILLISECOND`,
-        })
+        .set({ status: "poisoned" })
         .where(
-          sql`scope = ${row.scope} AND key = ${row.key} AND token = ${row.token} AND status = 'business-committed' AND pending_invalidations IS NOT NULL AND (finalizer_claim_expires_at IS NULL OR finalizer_claim_expires_at < NOW())`
+          sql`${this.columns.status} = 'business-committed' AND ${this.columns.pendingInvalidations} IS NOT NULL AND (${this.columns.finalizerClaimExpiresAt} IS NULL OR ${this.columns.finalizerClaimExpiresAt} < NOW()) AND ${malformedMatch}`
         )
-      if (getAffectedRows(updated) === 1) {
-        claimed.push({
-          scope: row.scope as string,
-          key: row.key as string,
-          fingerprint: row.fingerprint as string,
-          token: row.token as string,
-          invalidations,
-          result,
-          claimToken,
-          claimOwner: args.claimOwner,
-        })
-      }
+    }
+
+    if (candidates.length === 0) return []
+
+    const candidateMatch = reservationIdentityPredicate(
+      candidates.map((candidate) => candidate.row),
+      this.columns
+    )
+    const updated = await this.db
+      .update(this.table)
+      .set({
+        finalizerClaimOwner: args.claimOwner,
+        finalizerClaimToken: claimToken,
+        finalizerClaimExpiresAt: sql`NOW() + INTERVAL ${leaseMs} MILLISECOND`,
+      })
+      .where(
+        sql`${this.columns.status} = 'business-committed' AND ${this.columns.pendingInvalidations} IS NOT NULL AND (${this.columns.finalizerClaimExpiresAt} IS NULL OR ${this.columns.finalizerClaimExpiresAt} < NOW()) AND ${candidateMatch}`
+      )
+    if (getAffectedRows(updated) === 0) return []
+
+    const claimedRows = await this.db
+      .select()
+      .from(this.table)
+      .where(
+        sql`${this.columns.finalizerClaimToken} = ${claimToken} AND ${this.columns.finalizerClaimOwner} = ${args.claimOwner} AND ${this.columns.status} = 'business-committed' AND ${this.columns.finalizerClaimExpiresAt} > NOW()`
+      )
+      .limit(limit)
+    const candidatesByIdentity = new Map(
+      candidates.map((candidate) => [
+        reservationIdentityKey(candidate.row),
+        candidate,
+      ])
+    )
+    const claimed: ClaimedPendingInvalidation[] = []
+    for (const rawRow of claimedRows) {
+      const row = rawRow as Record<string, unknown>
+      const candidate = candidatesByIdentity.get(reservationIdentityKey(row))
+      if (!candidate) continue
+      claimed.push({
+        scope: row.scope as string,
+        key: row.key as string,
+        fingerprint: row.fingerprint as string,
+        token: row.token as string,
+        invalidations: candidate.invalidations,
+        result: candidate.result,
+        claimToken,
+        claimOwner: args.claimOwner,
+      })
     }
     return claimed
   }
@@ -292,11 +385,12 @@ export class DrizzleMySqlIdempotencyStore<TResult>
   async recover(
     completion: Omit<IdempotencyCompletion<TResult>, "result">
   ): Promise<void> {
+    const scope = await boundMySqlScope(completion.scope)
     const updated = await this.db
       .update(this.table)
       .set({ status: "business-committed" })
       .where(
-        sql`scope = ${completion.scope} AND key = ${completion.key} AND fingerprint = ${completion.fingerprint} AND token = ${completion.token} AND status IN ('in-progress', 'business-committed')`
+        sql`${this.columns.scope} = ${scope} AND ${this.columns.key} = ${completion.key} AND ${this.columns.fingerprint} = ${completion.fingerprint} AND ${this.columns.token} = ${completion.token} AND ${this.columns.status} IN ('in-progress', 'business-committed')`
       )
     if (getAffectedRows(updated) !== 1)
       throw new Error("Idempotency recovery lost ownership of the reservation")
@@ -308,6 +402,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
     fingerprint: string
     token: string
   }): Promise<void> {
+    const scope = await boundMySqlScope(request.scope)
     const updated = await this.db
       .update(this.table)
       .set({
@@ -317,7 +412,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
         finalizerClaimExpiresAt: null,
       })
       .where(
-        sql`scope = ${request.scope} AND key = ${request.key} AND fingerprint = ${request.fingerprint} AND token = ${request.token} AND status = 'business-committed'`
+        sql`${this.columns.scope} = ${scope} AND ${this.columns.key} = ${request.key} AND ${this.columns.fingerprint} = ${request.fingerprint} AND ${this.columns.token} = ${request.token} AND ${this.columns.status} = 'business-committed'`
       )
     if (getAffectedRows(updated) !== 1)
       throw new Error("Idempotency ack invalidations lost ownership")
@@ -330,6 +425,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
     token: string
     claimToken: string
   }): Promise<void> {
+    const scope = await boundMySqlScope(request.scope)
     const updated = await this.db
       .update(this.table)
       .set({
@@ -339,7 +435,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
         finalizerClaimExpiresAt: null,
       })
       .where(
-        sql`scope = ${request.scope} AND key = ${request.key} AND fingerprint = ${request.fingerprint} AND token = ${request.token} AND finalizer_claim_token = ${request.claimToken} AND status = 'business-committed' AND finalizer_claim_expires_at > NOW()`
+        sql`${this.columns.scope} = ${scope} AND ${this.columns.key} = ${request.key} AND ${this.columns.fingerprint} = ${request.fingerprint} AND ${this.columns.token} = ${request.token} AND ${this.columns.finalizerClaimToken} = ${request.claimToken} AND ${this.columns.status} = 'business-committed' AND ${this.columns.finalizerClaimExpiresAt} > NOW()`
       )
     if (getAffectedRows(updated) !== 1)
       throw new Error(
@@ -350,6 +446,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
   async completeClaimedInvalidation(
     completion: IdempotencyCompletion<TResult> & { claimToken: string }
   ): Promise<void> {
+    const scope = await boundMySqlScope(completion.scope)
     const updated = await this.db
       .update(this.table)
       .set({
@@ -362,7 +459,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
         completedAt: sql`NOW()`,
       })
       .where(
-        sql`scope = ${completion.scope} AND key = ${completion.key} AND fingerprint = ${completion.fingerprint} AND token = ${completion.token} AND finalizer_claim_token = ${completion.claimToken} AND status = 'business-committed' AND finalizer_claim_expires_at > NOW()`
+        sql`${this.columns.scope} = ${scope} AND ${this.columns.key} = ${completion.key} AND ${this.columns.fingerprint} = ${completion.fingerprint} AND ${this.columns.token} = ${completion.token} AND ${this.columns.finalizerClaimToken} = ${completion.claimToken} AND ${this.columns.status} = 'business-committed' AND ${this.columns.finalizerClaimExpiresAt} > NOW()`
       )
     if (getAffectedRows(updated) !== 1)
       throw new Error(
@@ -371,6 +468,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
   }
 
   async complete(completion: IdempotencyCompletion<TResult>): Promise<void> {
+    const scope = await boundMySqlScope(completion.scope)
     const updated = await this.db
       .update(this.table)
       .set({
@@ -383,7 +481,7 @@ export class DrizzleMySqlIdempotencyStore<TResult>
         completedAt: sql`NOW()`,
       })
       .where(
-        sql`scope = ${completion.scope} AND key = ${completion.key} AND fingerprint = ${completion.fingerprint} AND token = ${completion.token} AND status = 'business-committed'`
+        sql`${this.columns.scope} = ${scope} AND ${this.columns.key} = ${completion.key} AND ${this.columns.fingerprint} = ${completion.fingerprint} AND ${this.columns.token} = ${completion.token} AND ${this.columns.status} = 'business-committed'`
       )
     if (getAffectedRows(updated) !== 1)
       throw new Error(

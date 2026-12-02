@@ -93,6 +93,24 @@ describe("field access masks and precedence", () => {
     ).toEqual({ email: "p***@example.com" })
   })
 
+  it("preserves declared computed display fields in response projection", () => {
+    expect(
+      projectResponseRecord({
+        entity: {
+          fields: {
+            id: { type: "string" },
+            displayName: { type: "string", computed: true },
+          },
+        },
+        record: {
+          id: "1",
+          displayName: "Ada Lovelace",
+          internalJoinData: "must-not-leak",
+        },
+      })
+    ).toEqual({ id: "1", displayName: "Ada Lovelace" })
+  })
+
   it("lets highest priority win and deny win ties", () => {
     const allow = policy({
       payload: {

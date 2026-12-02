@@ -41,27 +41,6 @@ export interface RegisterCrudRoutesOptions {
 }
 
 /**
- * The CRUD pipeline's detail handler expects `(request, params)` directly,
- * but `wrapFetchHandler` passes `(request, context)` where
- * `context = { params: Promise<unknown> }`. This adapter bridges the gap
- * by unwrapping `context.params` and passing it directly to the handler.
- */
-function adaptDetailHandler(
-  handler: (
-    request: Request,
-    params: Record<string, string>
-  ) => Promise<Response>
-) {
-  return async (
-    request: Request,
-    context?: { params?: Promise<unknown> }
-  ): Promise<Response> => {
-    const params = (await context?.params) as Record<string, string> | undefined
-    return handler(request, params ?? {})
-  }
-}
-
-/**
  * Automatically registers CRUD routes on a Fastify instance.
  *
  * Reads route paths and methods from the provided route config,
@@ -106,27 +85,12 @@ export function registerCrudRoutes(options: RegisterCrudRoutesOptions): void {
       "get" | "post" | "put" | "delete" | "patch"
     const fullPath = `${prefix}${route.path}`
 
-    // The detail handler has a different signature (request, params) vs
-    // the standard (request, context) that wrapFetchHandler provides.
-    // Adapt it by unwrapping context.params.
-    if (key === "detail" && handlers.detail) {
-      app[method](
-        fullPath,
-        wrapFetchHandler(adaptDetailHandler(handlers.detail))
-      )
-    } else {
-      const handler = handlers[key as keyof typeof handlers]
-      if (!handler) continue
+    const handler = handlers[key as keyof typeof handlers]
+    if (!handler) continue
 
-      app[method](
-        fullPath,
-        wrapFetchHandler(
-          handler as (
-            request: Request,
-            context?: { params?: Promise<unknown> }
-          ) => Promise<Response>
-        )
-      )
-    }
+    app[method](
+      fullPath,
+      wrapFetchHandler(handler)
+    )
   }
 }

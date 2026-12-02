@@ -70,6 +70,38 @@ describe("cache service adapter-result guards", () => {
     ).rejects.toThrow()
   })
 
+  it("physically reclaims tagged entries after correctness-critical fencing", async () => {
+    const calls: string[] = []
+    let generation = "0"
+    const adapter = makeAdapter({
+      capabilities: {
+        tagGenerationConsistency: "linearizable",
+        coherenceScope: "shared",
+      },
+      getTagGeneration: vi.fn(async () => generation),
+      advanceTagGeneration: vi.fn(async () => {
+        calls.push("advance")
+        generation = "1"
+        return generation
+      }),
+      addToTag: vi.fn(async () => {
+        calls.push("addToTag")
+      }),
+      deleteTag: vi.fn(async () => {
+        calls.push("deleteTag")
+      }),
+    })
+    const service = new CacheService({
+      adapter,
+      correctnessCritical: true,
+    })
+
+    await service.getOrSet("cached-value", async () => "value", ["tag"])
+    await service.invalidateTag("tag")
+
+    expect(calls).toEqual(["addToTag", "advance", "deleteTag"])
+  })
+
   it("allows linearizable process generations only in explicit inMemory mode", () => {
     const adapter = makeAdapter({
       capabilities: {

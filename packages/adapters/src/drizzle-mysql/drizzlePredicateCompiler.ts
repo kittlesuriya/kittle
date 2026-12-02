@@ -5,6 +5,8 @@
  */
 export {
   DrizzlePredicateCompiler,
+  assertNoComputedEntityFields,
   compileDrizzlePredicate,
+  getEntityColumnSelection,
   type DrizzleColumnMap,
 } from "../drizzle-shared/predicateCompiler"

@@ -56,6 +56,11 @@ export function validateEntity<
       )
     }
   }
+  const isComputedField = (value: unknown): boolean =>
+    Boolean(
+      (fields as Record<string, { computed?: unknown }>)[String(value)]
+        ?.computed
+    )
   const validateFieldList = (
     values: readonly string[] | undefined,
     label: string
@@ -66,7 +71,17 @@ export function validateEntity<
         `Entity "${entityName}" has duplicate ${label}.`
       )
     }
-    for (const value of values) requireField(value, `${label} field`)
+    for (const value of values) {
+      requireField(value, `${label} field`)
+      if (
+        label !== "immutable fields" &&
+        isComputedField(value)
+      ) {
+        throw new ConfigurationError(
+          `Entity "${entityName}" cannot declare computed field "${value}" as ${label}.`
+        )
+      }
+    }
   }
 
   if (
@@ -117,6 +132,7 @@ export function validateEntity<
       type?: unknown
       nullable?: unknown
       format?: unknown
+      computed?: unknown
     }
     if (typeof desc.type !== "string" || !ALLOWED_FIELD_TYPES.has(desc.type)) {
       throw new ConfigurationError(
@@ -126,6 +142,11 @@ export function validateEntity<
     if (desc.nullable !== undefined && typeof desc.nullable !== "boolean") {
       throw new ConfigurationError(
         `Entity "${entityName}" has an invalid nullable flag for "${fieldName}".`
+      )
+    }
+    if (desc.computed !== undefined && typeof desc.computed !== "boolean") {
+      throw new ConfigurationError(
+        `Entity "${entityName}" has an invalid computed flag for "${fieldName}".`
       )
     }
     if (desc.format !== undefined) {
@@ -141,10 +162,25 @@ export function validateEntity<
   }
 
   requireField(input.entity.primaryKey, "primary key")
+  if (isComputedField(input.entity.primaryKey)) {
+    throw new ConfigurationError(
+      `Entity "${entityName}" cannot use computed field "${String(input.entity.primaryKey)}" as its primary key.`
+    )
+  }
   if (input.entity.tenantField)
     requireField(input.entity.tenantField, "tenant field")
+  if (input.entity.tenantField && isComputedField(input.entity.tenantField)) {
+    throw new ConfigurationError(
+      `Entity "${entityName}" cannot use computed field "${String(input.entity.tenantField)}" as its tenant field.`
+    )
+  }
   if (input.entity.versionField !== undefined) {
     requireField(input.entity.versionField, "version field")
+    if (isComputedField(input.entity.versionField)) {
+      throw new ConfigurationError(
+        `Entity "${entityName}" cannot use computed field "${String(input.entity.versionField)}" as its version field.`
+      )
+    }
     if (fields[input.entity.versionField]?.type !== "number") {
       throw new ConfigurationError(
         `Entity "${entityName}" requires version field "${String(input.entity.versionField)}" to have type "number".`
@@ -205,6 +241,11 @@ export function validateEntity<
   if (input.listDefaults) {
     if (input.listDefaults.sortColumn !== undefined) {
       requireField(input.listDefaults.sortColumn, "default sort")
+      if (isComputedField(input.listDefaults.sortColumn)) {
+        throw new ConfigurationError(
+          `Entity "${entityName}" cannot use computed field "${input.listDefaults.sortColumn}" as its default sort column.`
+        )
+      }
       if (
         input.sortableColumns &&
         !input.sortableColumns.includes(input.listDefaults.sortColumn)
@@ -359,7 +400,11 @@ const ALLOWED_CRUD_ROUTES = new Set([
   "delete",
 ])
 const CRUD_HOOK_ALLOWLIST: Record<string, readonly string[]> = {
-  list: ["beforeCommitTransform", "afterCommitRepresentation"],
+  list: [
+    "normalizeQuery",
+    "beforeCommitTransform",
+    "afterCommitRepresentation",
+  ],
   detail: ["beforeCommitTransform", "afterCommitRepresentation"],
   create: ["beforeCommitTransform", "afterCommitRepresentation", "afterCommit"],
   update: ["beforeCommitTransform", "afterCommitRepresentation", "afterCommit"],
@@ -394,6 +439,7 @@ function validateCrudLifecycle(crud: unknown, entityName: string): void {
     )
   }
   const ALL_HOOK_NAMES = new Set([
+    "normalizeQuery",
     "beforeCommitTransform",
     "afterCommitRepresentation",
     "afterCommit",

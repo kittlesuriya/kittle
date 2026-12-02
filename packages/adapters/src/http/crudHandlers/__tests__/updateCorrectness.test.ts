@@ -137,7 +137,10 @@ describe("CRUD update correctness", () => {
     let row: TestRow = { id, tenantId: "tenant-1", version: 1, name: "before" }
     const filters: unknown[] = []
     const repository = {
-      findOneWhere: vi.fn(async () => row),
+      findOneWhere: vi.fn(async (filter: PredicateNode) => {
+        filters.push(filter)
+        return row
+      }),
       findMany: vi.fn(async ({ filter }: { filter: unknown }) => {
         filters.push(filter)
         return { rows: [row], rowCount: 1, page: 1, pageSize: 1 }
@@ -181,7 +184,17 @@ describe("CRUD update correctness", () => {
       version: 2,
       enrichment: "kept",
     })
-    expect(filters).toHaveLength(1)
+    expect(filters).toHaveLength(3)
+    expect(evaluatePredicate(row, filters[2] as PredicateNode)).toBe(true)
+    expect(
+      evaluatePredicate(
+        {
+          ...row,
+          tenantId: "tenant-2",
+        },
+        filters[2] as PredicateNode
+      )
+    ).toBe(false)
   })
 
   it("uses the if-match header as the expected version for updates", async () => {

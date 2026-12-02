@@ -98,6 +98,7 @@ describe("createAbacBundle", () => {
       "low",
     ])
     expect(bundle.defaultEffect).toBe("deny")
+    expect(bundle.cacheScopeKey).toBe("tenant:tenant.patients")
     expect(bundle.fieldCatalog).toEqual(catalog.fields)
     expect(bundle.fieldCatalog).not.toBe(catalog.fields)
     expect(bundle.policies[0]?.compiledConditions).toBeDefined()

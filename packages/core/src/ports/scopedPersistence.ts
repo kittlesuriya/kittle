@@ -97,10 +97,28 @@ function assertVersionFieldUnchanged<T>(
   }
 }
 
+function assertNoComputedFields<T>(
+  data: Partial<T>,
+  entity: EntityDescriptor<T>
+): void {
+  for (const field of Object.keys(entity.fields)) {
+    const descriptor = entity.fields[field as keyof T & string]
+    if (
+      descriptor.computed &&
+      Object.prototype.hasOwnProperty.call(data, field)
+    ) {
+      throw new ImmutableFieldViolationError(
+        `Cannot persist computed field "${field}" on entity "${entity.name}".`
+      )
+    }
+  }
+}
+
 function assertUpdateDataValid<T>(
   data: Partial<T>,
   entity: EntityDescriptor<T>
 ): void {
+  assertNoComputedFields(data, entity)
   const tenantField = entity.tenantField
   if (tenantField) {
     assertTenantFieldUnchanged(data, tenantField, entity.name)
@@ -377,6 +395,7 @@ export function createTenantScopedPersistenceProvider(
         },
         async insert(data: Partial<T>): Promise<T> {
           assertScopedTenantInsert(data, tenantField, tenantId, entity.name)
+          assertNoComputedFields(data, entity)
           const row = await repo.insert({
             ...data,
             [tenantField]: tenantId,
@@ -549,6 +568,7 @@ export function createTenantScopedPersistenceProvider(
           bulkInsert: async (data: Partial<T>[]) => {
             const normalized = data.map((row) => {
               assertScopedTenantInsert(row, tenantField, tenantId, entity.name)
+              assertNoComputedFields(row, entity)
               return {
                 ...row,
                 [tenantField]: tenantId,

@@ -145,6 +145,12 @@ export interface CrudLifecycle<
   TDetailRow = TRow,
 > {
   list?: {
+    /**
+     * Cheap, synchronous request-query normalization. The normalized values
+     * are parsed once by the configured list schema. Use
+     * `beforeCommitTransform` when an operation context is required.
+     */
+    normalizeQuery?(query: Record<string, string>): Record<string, string>
     beforeCommitTransform?(args: {
       query: ListQueryInput
       context: CrudReadHookContext
@@ -427,7 +433,7 @@ export function defineEntity<
       ? { primaryKey: input.entity.primaryKey ?? ("id" as keyof TRow & string) }
       : {}),
     ...(versionField !== undefined ? { versionField } : {}),
-    fields: cloneAndFreezeDefinition(input.entity.fields),
+    fields: input.entity.fields,
     ...(input.entity.immutableFields !== undefined
       ? { immutableFields: [...input.entity.immutableFields] }
       : {}),
@@ -443,9 +449,9 @@ export function defineEntity<
   > = {
     moduleKey: input.moduleKey,
     entity: normalizedEntity,
-    tenantScoping: cloneAndFreezeDefinition(input.tenantScoping),
-    policy: cloneAndFreezeDefinition(normalizeCapabilityPolicy(input.policy)),
-    validation: cloneAndFreezeDefinition(input.validation ?? {}),
+    tenantScoping: input.tenantScoping,
+    policy: normalizeCapabilityPolicy(input.policy),
+    validation: input.validation ?? {},
     audit: {
       resource: input.audit?.resource ?? input.entity.name,
       enabled: input.audit?.enabled ?? false,
@@ -463,8 +469,8 @@ export function defineEntity<
       tag: input.cache?.tag ?? input.entity.name,
       keyPrefix: input.cache?.keyPrefix ?? input.entity.name,
     },
-    rateLimit: input.rateLimit ? cloneAndFreezeDefinition(input.rateLimit) : {},
-    crud: cloneAndFreezeDefinition(input.crud ?? {}),
+    rateLimit: input.rateLimit ?? {},
+    crud: input.crud ?? {},
     routes,
     searchableColumns: input.searchableColumns
       ? [...input.searchableColumns]
@@ -480,20 +486,18 @@ export function defineEntity<
       : [],
     sortableColumns: input.sortableColumns ? [...input.sortableColumns] : [],
     ...(input.filterFieldMeta !== undefined
-      ? { filterFieldMeta: cloneAndFreezeDefinition(input.filterFieldMeta) }
+      ? { filterFieldMeta: input.filterFieldMeta }
       : {}),
     ...(input.listDefaults !== undefined
-      ? { listDefaults: cloneAndFreezeDefinition(input.listDefaults) }
+      ? { listDefaults: input.listDefaults }
       : {}),
     ...(input.optimisticConcurrency !== undefined
       ? {
-          optimisticConcurrency: cloneAndFreezeDefinition(
-            input.optimisticConcurrency
-          ),
+          optimisticConcurrency: input.optimisticConcurrency,
         }
       : {}),
     ...(input.crudHooks !== undefined
-      ? { crudHooks: cloneAndFreezeDefinition(input.crudHooks) }
+      ? { crudHooks: input.crudHooks }
       : {}),
   }
 

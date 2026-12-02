@@ -5,6 +5,8 @@ import type {
 } from "kittle-core/ports"
 import { canonicalJsonString } from "kittle-core/foundation/canonicalJson"
 
+const UTF8_ENCODER = new TextEncoder()
+
 export const IDEMPOTENCY_FINGERPRINT_VERSION = "v2"
 export const SERIALIZED_RESPONSE_VERSION = "v1"
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 255
@@ -93,7 +95,7 @@ function assertHeader(name: string, value: string): void {
 
 export async function fingerprintJson(value: unknown): Promise<string> {
   const canonical = canonicalJsonString(value)
-  const encoded = new TextEncoder().encode(
+  const encoded = UTF8_ENCODER.encode(
     `${IDEMPOTENCY_FINGERPRINT_VERSION}\0${canonical}`
   )
   if (encoded.byteLength > MAX_IDEMPOTENCY_CANONICAL_BYTES) {
@@ -110,7 +112,7 @@ export async function serializeResponse(
 ): Promise<SerializedResponse> {
   const body = await response.text()
   if (
-    new TextEncoder().encode(body).byteLength >
+    UTF8_ENCODER.encode(body).byteLength >
     MAX_SERIALIZED_RESPONSE_BODY_BYTES
   ) {
     throw new Error("Idempotency response body is too large")
@@ -168,7 +170,7 @@ export function deserializeResponse(serialized: SerializedResponse): Response {
     headers.push([header[0], header[1]])
   }
   if (
-    new TextEncoder().encode(serialized.body).byteLength >
+    UTF8_ENCODER.encode(serialized.body).byteLength >
     MAX_SERIALIZED_RESPONSE_BODY_BYTES
   ) {
     throw new Error("Idempotency response body is too large")

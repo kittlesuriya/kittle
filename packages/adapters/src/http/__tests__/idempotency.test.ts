@@ -30,7 +30,14 @@ const persistence = {
 } as unknown as PersistenceProvider
 
 function createDeps(
-  port: SerializedResponseIdempotencyPort
+  port: SerializedResponseIdempotencyPort,
+  actorOverrides: Partial<{
+    id: string
+    type: "platform"
+    tenantId?: string | null
+    impersonatedById?: string | null
+    bypassAuthority: boolean
+  }> = {}
 ): FrameworkAdapterDeps {
   return {
     assertValidCsrf: vi.fn(),
@@ -40,6 +47,7 @@ function createDeps(
         id: "actor-1",
         type: "platform" as const,
         bypassAuthority: true,
+        ...actorOverrides,
       },
       raw: null,
     })),
@@ -361,6 +369,9 @@ describe("framework write handler idempotency", () => {
       })
     )
     const first = acquire.mock.calls[0]?.[0]
+    expect(first?.scope).toBe(
+      "platform:test.module:create:principal:platform:actor-1::"
+    )
     expect(first?.fingerprint).toBe(
       await fingerprintJson({
         moduleKey: "test.module",
@@ -380,6 +391,32 @@ describe("framework write handler idempotency", () => {
         preconditions: {},
         abacSecurityDigest: null,
       })
+    )
+  })
+
+  it("preserves long scopes for dialect-specific idempotency stores", async () => {
+    const acquire = vi.fn<SerializedResponseIdempotencyPort["acquire"]>(
+      async () => ({ outcome: "acquired", token: "token" })
+    )
+    const port = createPort(acquire)
+    const actorId = "actor".repeat(50)
+    await createHandler(
+      createDeps(port, { id: actorId }),
+      vi.fn(async () => ({ id: "created" }))
+    )(
+      new Request("https://example.test", {
+        method: "POST",
+        body: "{}",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": "key-1",
+        },
+      })
+    )
+
+    const request = acquire.mock.calls[0]?.[0]
+    expect(request?.scope).toBe(
+      `platform:test.module:create:principal:platform:${actorId}::`
     )
   })
 

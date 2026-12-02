@@ -1,4 +1,3 @@
-import type { ValidationSchema } from "kittle-core/ports"
 import { createOperationContext } from "kittle-core/operation"
 import {
   enforceRateLimit,
@@ -21,11 +20,12 @@ import {
   ForbiddenError,
   UnauthorizedError,
   ValidationError,
-  assertVerifiedAbacBundle,
+  assertAbacSecurityDigest,
   createAbacAuthorizer,
 } from "kittle-core/domain"
 import { redactPhiDeep } from "../utils/redact"
 import type {
+  AbacBundle,
   FrameworkAdapterDeps,
   FrameworkScope,
   FrameworkSession,
@@ -33,6 +33,10 @@ import type {
 import type { OperationDefinition } from "kittle-core/operation"
 import { runOperation } from "kittle-core/operation"
 import type { CapabilityCheckConfig } from "kittle-core/entity/capabilityCheck"
+import {
+  assertCapabilityConfigValid,
+  resolveCapabilityKey,
+} from "kittle-core/entity/capabilityCheck"
 import type { PersistenceProvider } from "kittle-core/ports"
 import { createTenantScopedPersistenceProvider } from "kittle-core/ports"
 import type { RuntimeCapabilities } from "kittle-core/ports"
@@ -44,12 +48,17 @@ import {
   type FrameworkErrorHandlerOptions,
 } from "./handleFrameworkCoreError"
 import {
-  parseJsonBodySafely,
-  parseUniqueQueryParameters,
   resolveRequestMetadata,
 } from "./requestBody"
+import {
+  enrichValidatedContext,
+  type ScopedFrameworkValidatedContext,
+  type ScopedFrameworkValidation,
+} from "./frameworkRequest"
+import { bindOperationAbacBundle } from "./operationAbacBundle"
 import type { CacheAdapter } from "kittle-core/cache"
 import type { AuditSink, OutboxSink } from "kittle-core/ports"
+const UTF8_ENCODER = new TextEncoder()
 import {
   boundRateLimitKeyMaterial,
   buildIdempotencyScopeIdentity,
@@ -62,18 +71,17 @@ import {
   type SerializedResponseIdempotencyPort,
 } from "./idempotency"
 
-export type ScopedFrameworkValidation = {
-  params?: ValidationSchema
-  query?: ValidationSchema
-  body?: ValidationSchema
-  bodyMaxBytes?: number
-}
+export type {
+  ScopedFrameworkValidatedContext,
+  ScopedFrameworkValidation,
+} from "./frameworkRequest"
 
-export type ScopedFrameworkValidatedContext = {
-  validatedParams?: unknown
-  validatedQuery?: unknown
-  validatedBody?: unknown
-}
+export type ResolveFrameworkCapabilityConfig = (args: {
+  request: Request
+  validated: ScopedFrameworkValidatedContext
+  session: FrameworkSession
+  abacBundle: AbacBundle | null
+}) => CapabilityCheckConfig | Promise<CapabilityCheckConfig>
 
 export type CrudScopeConfig = {
   scope: FrameworkScope
@@ -91,31 +99,6 @@ function getCookieValue(name: string, request: Request): string | null {
     if (part.slice(0, eqIdx).trim() === name) return part.slice(eqIdx + 1)
   }
   return null
-}
-
-async function enrichValidatedContext(args: {
-  request: Request
-  context?: { params?: Promise<unknown> }
-  validation?: ScopedFrameworkValidation
-}): Promise<ScopedFrameworkValidatedContext> {
-  const validatedParams = args.validation?.params
-    ? args.validation.params.parse(
-        args.context?.params ? await args.context.params : undefined
-      )
-    : undefined
-
-  const queryObject = parseUniqueQueryParameters(args.request)
-  const validatedQuery = args.validation?.query
-    ? args.validation.query.parse(queryObject)
-    : undefined
-
-  const validatedBody = await parseJsonBodySafely(
-    args.request,
-    args.validation?.body,
-    args.validation?.bodyMaxBytes
-  )
-
-  return { validatedParams, validatedQuery, validatedBody }
 }
 
 function resolveSessionRequired(scope: CrudScopeConfig): boolean {
@@ -136,6 +119,7 @@ export function createFrameworkWriteHandler<
     scope: CrudScopeConfig
     moduleKey: string
     action: "create" | "update" | "delete"
+    allowPublicWrites?: boolean
     validation?: ScopedFrameworkValidation
     rateLimit?: {
       config: RateLimitConfig
@@ -161,16 +145,19 @@ export function createFrameworkWriteHandler<
     ) => string[] | Promise<string[]>
     createPersistence: (session: FrameworkSession) => PersistenceProvider
     definition: OperationDefinition<TInput, TResult>
+    resolveCapabilityConfig?: ResolveFrameworkCapabilityConfig
     resolveInput: (args: {
       request: Request
       validated: ScopedFrameworkValidatedContext
       session: FrameworkSession
+      abacBundle: AbacBundle | null
       existing?: TExisting
     }) => Promise<TInput>
     resolveExistingRecord?: (args: {
       request: Request
       validated: ScopedFrameworkValidatedContext
       session: FrameworkSession
+      abacBundle: AbacBundle | null
     }) => Promise<TExisting | undefined>
     /** Stable resource identity used to build the durable commit receipt. */
     resolveResourceIdentity?: (args: {
@@ -186,12 +173,13 @@ export function createFrameworkWriteHandler<
     recoverCommittedResponse?: (args: {
       resource: IdempotencyResourceIdentity
       session: FrameworkSession
+      abacBundle: AbacBundle | null
     }) => Promise<TResult | null>
     toResponse?: (result: TResult) => Response
     errorExposure?: FrameworkErrorHandlerOptions["errorExposure"]
     reportError?: FrameworkErrorHandlerOptions["reportError"]
     mapDriverError?: FrameworkErrorHandlerOptions["mapDriverError"]
-  } & CapabilityCheckConfig
+  } & Partial<CapabilityCheckConfig>
 ) {
   const frameworkErrorHandler = createFrameworkErrorHandler({
     ...(args.errorExposure ? { errorExposure: args.errorExposure } : {}),
@@ -237,23 +225,33 @@ export function createFrameworkWriteHandler<
         deps.resolveClientIp,
         deps.resolveHttpMetadata?.(request)
       )
-      const capabilityMode =
-        args.skipCapabilityCheck === true
+      const capabilityMode = args.resolveCapabilityConfig
+        ? null
+        : args.skipCapabilityCheck === true
           ? { enabled: false as const, key: undefined }
           : args.customCapabilityKey
             ? { enabled: true as const, key: args.customCapabilityKey }
             : null
 
-      if (!capabilityMode) {
+      if (!capabilityMode && !args.resolveCapabilityConfig) {
         throw new ConfigurationError(
-          `Write handler for "${args.moduleKey}" must either declare customCapabilityKey or set skipCapabilityCheck: true`
+          `Write handler for "${args.moduleKey}" must declare a capability config or resolveCapabilityConfig`
         )
       }
 
       if (args.scope.scope === "public") {
-        throw new ConfigurationError(
-          `Public write handlers are not supported for "${args.moduleKey}"`
-        )
+        if (
+          args.allowPublicWrites !== true ||
+          args.action !== "create" ||
+          args.skipCapabilityCheck !== true ||
+          args.resolveCapabilityConfig ||
+          !args.rateLimit ||
+          args.definition.audit
+        ) {
+          throw new ConfigurationError(
+            `Public writes for "${args.moduleKey}" require explicit create-only opt-in, a rate limit, skipped actor capability checks, and no audit definition`
+          )
+        }
       }
 
       if (resolveCsrfRequired(args.scope)) {
@@ -266,7 +264,9 @@ export function createFrameworkWriteHandler<
         requireSession: resolveSessionRequired(args.scope),
       })
 
-      if (!session.actor) {
+      const isPublicWrite =
+        args.scope.scope === "public" && args.allowPublicWrites === true
+      if (!session.actor && !isPublicWrite) {
         throw new UnauthorizedError()
       }
 
@@ -276,12 +276,13 @@ export function createFrameworkWriteHandler<
       // grant are always evaluated under full ABAC; bypass is never implied
       // from the actor's role shape.
       if (
-        session.actor.impersonatedById ||
-        session.actor.bypassAuthority !== true ||
-        !deps.isOwnerBypass({ scope: args.scope.scope, session })
+        session.actor &&
+        (session.actor.impersonatedById ||
+          session.actor.bypassAuthority !== true ||
+          !deps.isOwnerBypass({ scope: args.scope.scope, session }))
       ) {
         if (
-          capabilityMode.enabled &&
+          capabilityMode?.enabled &&
           !deps.hasCapability({
             scope: args.scope.scope,
             moduleKey: args.moduleKey,
@@ -301,8 +302,8 @@ export function createFrameworkWriteHandler<
         if (!abacBundle) {
           throw new ForbiddenError("ABAC authorization bundle unavailable")
         }
-        assertVerifiedAbacBundle(abacBundle)
-        if (capabilityMode.enabled && abacBundle) {
+        await assertAbacSecurityDigest(abacBundle)
+        if (capabilityMode?.enabled && abacBundle) {
           createAbacAuthorizer(abacBundle).assertGlobalCapability(
             capabilityMode.key
           )
@@ -320,7 +321,7 @@ export function createFrameworkWriteHandler<
         action: args.action,
         session,
       })
-      if (capabilityMode.enabled) {
+      if (capabilityMode?.enabled) {
         deps.assertModuleCapabilityEnabled({
           scope: args.scope.scope,
           moduleKey: args.moduleKey,
@@ -334,6 +335,44 @@ export function createFrameworkWriteHandler<
         ...(context ? { context } : {}),
         ...(args.validation ? { validation: args.validation } : {}),
       })
+      if (args.resolveCapabilityConfig) {
+        const requestCapabilityConfig = await args.resolveCapabilityConfig({
+          request,
+          validated,
+          session,
+          abacBundle,
+        })
+        assertCapabilityConfigValid(requestCapabilityConfig)
+        const requestCapabilityMode = resolveCapabilityKey(
+          requestCapabilityConfig
+        )
+        if (
+          requestCapabilityMode.enabled &&
+          !deps.hasCapability({
+            scope: args.scope.scope,
+            moduleKey: args.moduleKey,
+            capabilityKey: requestCapabilityMode.key!,
+            session,
+          })
+        ) {
+          throw new CapabilityError(
+            `${args.moduleKey}:${requestCapabilityMode.key}`
+          )
+        }
+        if (requestCapabilityMode.enabled) {
+          deps.assertModuleCapabilityEnabled({
+            scope: args.scope.scope,
+            moduleKey: args.moduleKey,
+            capabilityKey: requestCapabilityMode.key!,
+            session,
+          })
+          if (abacBundle) {
+            createAbacAuthorizer(abacBundle).assertGlobalCapability(
+              requestCapabilityMode.key!
+            )
+          }
+        }
+      }
       const rateLimitConsistency =
         args.rateLimit?.consistency ??
         args.rateLimit?.config.consistency ??
@@ -376,7 +415,9 @@ export function createFrameworkWriteHandler<
             : undefined
         // Always namespace by module and action so a custom key cannot collide
         // across endpoints; the bounded custom segment is appended last.
-        const rateKey = `${args.scope.scope}:${session.actor.tenantId ?? "platform"}:${args.moduleKey}:${args.action}:${customMaterial ?? `${session.actor.id}:${requestMetadata.ipAddress}`}`
+        const rateKey = session.actor
+          ? `${args.scope.scope}:${session.actor.tenantId ?? "platform"}:${args.moduleKey}:${args.action}:${customMaterial ?? `${session.actor.id}:${requestMetadata.ipAddress}`}`
+          : `public:${args.moduleKey}:${args.action}:${customMaterial ?? requestMetadata.ipAddress}`
         await enforceRateLimit({
           store: rateLimitStore,
           key: rateKey,
@@ -389,7 +430,12 @@ export function createFrameworkWriteHandler<
       }
 
       const existing = args.resolveExistingRecord
-        ? await args.resolveExistingRecord({ request, validated, session })
+        ? await args.resolveExistingRecord({
+            request,
+            validated,
+            session,
+            abacBundle,
+          })
         : undefined
 
       const authorizer = abacBundle ? createAbacAuthorizer(abacBundle) : null
@@ -412,6 +458,7 @@ export function createFrameworkWriteHandler<
         request,
         validated,
         session,
+        abacBundle,
         ...(existing !== undefined ? { existing } : {}),
       })
       const basePersistence = args.createPersistence(session)
@@ -470,7 +517,7 @@ export function createFrameworkWriteHandler<
           )
         }
         for (const tag of invalidationTags) {
-          if (new TextEncoder().encode(tag).length > MAX_TAG_BYTES) {
+          if (UTF8_ENCODER.encode(tag).length > MAX_TAG_BYTES) {
             throw new ConfigurationError(
               `Invalidation tag "${tag}" exceeds maximum byte length of ${MAX_TAG_BYTES}`
             )
@@ -508,12 +555,28 @@ export function createFrameworkWriteHandler<
             `Idempotency is not configured for "${args.moduleKey}"`
           )
         }
-        const securityContext = buildIdempotencySecurityContext(session)
-        const scopeIdentity = buildIdempotencyScopeIdentity(session)
+        const securityContext = session.actor
+          ? buildIdempotencySecurityContext(session)
+          : {
+              scope: "public",
+              actorId: "anonymous",
+              actorType: "public",
+              tenantId: null,
+              roleId: null,
+              roleSlug: null,
+              branchId: null,
+              departmentId: null,
+              impersonatedById: null,
+            }
+        const scopeIdentity = session.actor
+          ? buildIdempotencyScopeIdentity(session)
+          : "public:anonymous"
         const scope =
           args.scope.scope === "tenant"
-            ? `tenant:${session.actor.tenantId}:${args.moduleKey}:${args.action}:principal:${scopeIdentity}`
-            : `platform:${args.moduleKey}:${args.action}:principal:${scopeIdentity}`
+            ? `tenant:${session.actor?.tenantId}:${args.moduleKey}:${args.action}:principal:${scopeIdentity}`
+            : args.scope.scope === "public"
+              ? `public:${args.moduleKey}:${args.action}:principal:${scopeIdentity}`
+              : `platform:${args.moduleKey}:${args.action}:principal:${scopeIdentity}`
         const idempotencyRequest = {
           scope,
           key: idempotencyKey,
@@ -592,6 +655,7 @@ export function createFrameworkWriteHandler<
             const recovered = await args.recoverCommittedResponse({
               resource,
               session,
+              abacBundle,
             })
             if (recovered !== null) {
               const serialized = await serializeBusinessResult(recovered)
@@ -689,6 +753,28 @@ export function createFrameworkWriteHandler<
             })()
           : []
 
+      const operationRequest = {
+        requestId: requestMetadata.requestId,
+        correlationId: requestMetadata.correlationId,
+        tenantId: session.actor?.tenantId ?? null,
+        ...(session.actor
+          ? {
+              actor: {
+                id: session.actor.id,
+                type: session.actor.type,
+                impersonatedById: session.actor.impersonatedById ?? null,
+              },
+            }
+          : {}),
+        metadata: {
+          requestId: requestMetadata.requestId,
+          ipAddress: requestMetadata.ipAddress,
+          userAgent: requestMetadata.userAgent,
+          cookiesPresent: getCookieValue("session", request) !== null,
+          scope: args.scope.scope,
+          frameworkSession: session,
+        },
+      }
       const operationContext = createOperationContext({
         ...(commitMarkers.length > 0 ? { commitMarkers } : {}),
         persistence: operationPersistence,
@@ -699,24 +785,7 @@ export function createFrameworkWriteHandler<
               `Runtime capabilities are required for "${args.moduleKey}"`
             )
           })(),
-        request: {
-          requestId: requestMetadata.requestId,
-          correlationId: requestMetadata.correlationId,
-          tenantId: session.actor.tenantId ?? null,
-          actor: {
-            id: session.actor.id,
-            type: session.actor.type,
-            impersonatedById: session.actor.impersonatedById ?? null,
-          },
-          metadata: {
-            requestId: requestMetadata.requestId,
-            ipAddress: requestMetadata.ipAddress,
-            userAgent: requestMetadata.userAgent,
-            cookiesPresent: getCookieValue("session", request) !== null,
-            scope: args.scope.scope,
-            frameworkSession: session,
-          },
-        },
+        request: operationRequest,
         ...(args.auditSinkFactory
           ? { auditSink: args.auditSinkFactory(session, operationPersistence) }
           : {}),
@@ -728,6 +797,7 @@ export function createFrameworkWriteHandler<
         auditSanitizer: redactPhiDeep,
         ...(enforceAbac ? { enforceAbac } : {}),
       })
+      bindOperationAbacBundle(operationRequest, abacBundle)
 
       let serializedResponse: SerializedResponse | undefined
       let businessResponse: Response | undefined

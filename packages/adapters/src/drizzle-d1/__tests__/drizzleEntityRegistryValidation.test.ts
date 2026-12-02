@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { ConfigurationError } from "kittle-core/domain"
 import type { EntityDescriptor } from "kittle-core/ports"
-import { DrizzleEntityRegistry } from "kittle-adapters/drizzle-d1"
+import { DrizzleEntityRegistry } from "../drizzlePersistenceProvider"
 
 const table = sqliteTable("registry_rows", {
   id: text("id").primaryKey(),
@@ -45,6 +45,23 @@ describe("D1 DrizzleEntityRegistry.register validation (P1-04)", () => {
     expect(() =>
       registry.register(entity(), table, { ...columns, createdAt: table.id })
     ).not.toThrow()
+  })
+
+  it("allows computed representation fields without a database column", () => {
+    const computedEntity = entity({
+      fields: {
+        ...entity().fields,
+        displayName: { type: "string", computed: true },
+      } as never,
+    })
+    const registry = new DrizzleEntityRegistry()
+
+    expect(() =>
+      registry.register(computedEntity, table, columns)
+    ).not.toThrow()
+    expect(
+      registry.get("registryRow")?.columnMap
+    ).not.toHaveProperty("displayName")
   })
 
   it("rejects an empty entity name", () => {

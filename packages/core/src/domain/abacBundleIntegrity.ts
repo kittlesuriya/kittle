@@ -3,18 +3,19 @@ import { canonicalizeJson } from "../foundation/canonicalJson"
 import { cloneAndFreezeDefinition } from "../foundation/definitionIntegrity"
 import { ConfigurationError } from "../foundation/errors"
 
+const UTF8_ENCODER = new TextEncoder()
+
 /**
  * Global-registry brand for verified ABAC bundles. Symbol.for shares the brand
  * across duplicate module instances in monorepos (bundled twice, linked twice),
  * so a genuinely verified bundle is not false-rejected. Tradeoff: Symbol.for
- * is forgeable by any in-process code via Symbol.for("kittle.verified-abac-bundle"),
- * but such code already has bindAbacSecurityDigest and could mint a fully valid
- * brand, so Symbol.for strictly dominates a bare Symbol here. The digest
- * recomputation in assertAbacSecurityDigest is unchanged and still required.
+ * is forgeable by in-process code, so bundles not minted in this module still
+ * require digest recomputation before they are trusted.
  */
 const VERIFIED_ABAC_BUNDLE: unique symbol = Symbol.for(
   "kittle.verified-abac-bundle"
 )
+const BOUND_ABAC_BUNDLES = new WeakSet<object>()
 
 type BrandedVerifiedBundle = VerifiedAbacPolicyBundle & {
   readonly [VERIFIED_ABAC_BUNDLE]: true
@@ -31,7 +32,7 @@ export async function deriveAbacSecurityDigest(
   })
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(canonical)
+    UTF8_ENCODER.encode(canonical)
   )
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0")
@@ -46,11 +47,13 @@ export async function bindAbacSecurityDigest(
   const { securityDigest: _ignored, ...withoutDigest } =
     bundle as AbacPolicyBundle
   const securityDigest = await deriveAbacSecurityDigest(withoutDigest)
-  return deepFreeze({
+  const verified = deepFreeze({
     ...withoutDigest,
     securityDigest,
     [VERIFIED_ABAC_BUNDLE]: true,
   }) as BrandedVerifiedBundle
+  BOUND_ABAC_BUNDLES.add(verified)
+  return verified
 }
 
 /**
@@ -68,6 +71,7 @@ export async function bindAbacSecurityDigest(
 export async function assertAbacSecurityDigest(
   bundle: AbacPolicyBundle
 ): Promise<void> {
+  if (BOUND_ABAC_BUNDLES.has(bundle)) return
   if (bundle.defaultEffect !== "deny")
     throw new ConfigurationError("ABAC bundles must be deny-by-default")
   if (!bundle.securityDigest)

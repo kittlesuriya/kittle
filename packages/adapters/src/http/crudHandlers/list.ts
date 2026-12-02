@@ -51,6 +51,8 @@ import {
   withScopedPersistence,
 } from "./shared"
 
+const UTF8_ENCODER = new TextEncoder()
+
 type ListReadResult<TRow> = {
   rows: TRow[]
   rowCount: number
@@ -107,26 +109,28 @@ export function createListHandler<
             moduleKey: options.moduleKey,
           })
         : undefined
-      const entityFieldNames = Object.keys(entity.fields ?? {})
-      const effectiveFilterableColumns = queryDenials
-        ? (options.filterableColumns ?? entityFieldNames).filter(
-            (field) => !queryDenials.filter.includes(field)
-          )
-        : options.filterableColumns
-      const effectiveSearchableColumns = queryDenials
-        ? (options.searchableColumns ?? entityFieldNames).filter(
-            (field) => !queryDenials.search.includes(field)
-          )
-        : (options.searchableColumns ?? [])
-      const effectiveSortableColumns = queryDenials
-        ? (options.sortableColumns ?? entityFieldNames).filter(
-            (field) => !queryDenials.sort.includes(field)
-          )
-        : options.sortableColumns
+      const persistedEntityFields = Object.keys(entity.fields ?? {}).filter(
+        (field) =>
+          !entity.fields[field as keyof typeof entity.fields]?.computed
+      )
+      const effectiveFilterableColumns = (
+        options.filterableColumns ?? persistedEntityFields
+      ).filter((field) => !queryDenials?.filter.includes(field))
+      const effectiveSearchableColumns = (
+        options.searchableColumns ?? []
+      ).filter((field) => !queryDenials?.search.includes(field))
+      const effectiveSortableColumns = (
+        options.sortableColumns ?? persistedEntityFields
+      ).filter((field) => !queryDenials?.sort.includes(field))
       const rawQuery = parseUniqueQueryParameters(request)
+      const normalizedRawQuery = options.crud?.list?.normalizeQuery
+        ? options.crud.list.normalizeQuery({ ...rawQuery })
+        : rawQuery
       const listQuerySchema =
         options.validation?.listQuery ?? defaultListQuerySchema
-      const parsed = listQuerySchema.parse(rawQuery) as Partial<ReadQuery>
+      const parsed = listQuerySchema.parse(
+        normalizedRawQuery
+      ) as Partial<ReadQuery>
       const query: ReadQuery = {
         page: parsed.page ?? 1,
         pageSize: parsed.pageSize ?? 10,
@@ -384,7 +388,7 @@ export function createListHandler<
         options.queryLimits?.maxFilterJsonBytes ?? DEFAULT_MAX_QUERY_JSON_BYTES
       if (
         validatedTransformedQuery.filters !== undefined &&
-        new TextEncoder().encode(validatedTransformedQuery.filters).byteLength >
+        UTF8_ENCODER.encode(validatedTransformedQuery.filters).byteLength >
           maxFilterBytes
       ) {
         throw new ValidationError(
@@ -395,7 +399,7 @@ export function createListHandler<
         options.queryLimits?.maxSortJsonBytes ?? DEFAULT_MAX_QUERY_JSON_BYTES
       if (
         validatedTransformedQuery.sorting !== undefined &&
-        new TextEncoder().encode(validatedTransformedQuery.sorting).byteLength >
+        UTF8_ENCODER.encode(validatedTransformedQuery.sorting).byteLength >
           maxSortBytes
       ) {
         throw new ValidationError(

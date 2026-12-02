@@ -5,7 +5,9 @@ import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core/dialect"
 import { integer, pgTable, text } from "drizzle-orm/pg-core"
 import { Predicate, evaluatePredicate } from "kittle-core/domain"
 import {
+  assertNoComputedEntityFields,
   compileDrizzlePredicate,
+  getEntityColumnSelection,
   type DrizzleColumnMap,
 } from "../predicateCompiler"
 
@@ -41,6 +43,47 @@ function renderAll(filter: Parameters<typeof compileDrizzlePredicate>[0]) {
  * fallthrough (which proceeds as if the tier did not match).
  */
 describe("predicate compiler tiered-negation parity", () => {
+  it("selects only persisted fields and rejects attempts to write computed fields", () => {
+    const entity = {
+      name: "display-row",
+      fields: {
+        status: { type: "string" as const },
+        displayName: { type: "string" as const, computed: true },
+      },
+    }
+    const selection = getEntityColumnSelection(entity, {
+      status: predicateTable.status,
+    })
+
+    expect(selection).toEqual({ status: predicateTable.status })
+    expect(() =>
+      assertNoComputedEntityFields(entity, { displayName: "computed" })
+    ).toThrow(/Cannot persist computed field "displayName"/)
+  })
+
+  it("does not wrap an indexable leaf predicate in COALESCE", () => {
+    for (const sql of renderAll(Predicate.eq("status", "active"))) {
+      expect(sql).not.toMatch(/coalesce/i)
+      expect(sql).toMatch(/status.*=\s*(?:\?|\$\d+)/i)
+    }
+  })
+
+  it("keeps ordinary AND/OR branches free of COALESCE wrappers", () => {
+    const filter = Predicate.or(
+      Predicate.and(
+        Predicate.eq("status", "active"),
+        Predicate.gt("value", 1)
+      ),
+      Predicate.eq("status", "pending")
+    )
+
+    for (const sql of renderAll(filter)) {
+      expect(sql).not.toMatch(/coalesce/i)
+      expect(sql).toMatch(/and/i)
+      expect(sql).toMatch(/or/i)
+    }
+  })
+
   it("wraps negated leaves with COALESCE before NOT on every dialect", () => {
     for (const sql of renderAll(
       Predicate.not(Predicate.eq("status", "active"))
@@ -93,7 +136,7 @@ describe("predicate compiler tiered-negation parity", () => {
     }
   })
 
-  it("wraps compound and/or branches so UNKNOWN cannot leak past negation", () => {
+  it("wraps only the expression directly negated, not its leaves or groups", () => {
     for (const sql of renderAll(
       Predicate.not(
         Predicate.or(
@@ -103,7 +146,7 @@ describe("predicate compiler tiered-negation parity", () => {
       )
     )) {
       const coalesceCount = (sql.match(/coalesce/gi) ?? []).length
-      expect(coalesceCount).toBeGreaterThanOrEqual(3)
+      expect(coalesceCount).toBe(1)
     }
   })
 })

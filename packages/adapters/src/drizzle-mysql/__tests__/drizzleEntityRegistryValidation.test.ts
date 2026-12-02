@@ -50,6 +50,24 @@ describe("DrizzleEntityRegistry (MySQL)", () => {
     expect(registry.get("registryRow")).toBeDefined()
   })
 
+  it("allows computed representation fields without a database column", () => {
+    const computedEntity = {
+      ...entity,
+      fields: {
+        ...entity.fields,
+        displayName: { type: "string" as const, computed: true },
+      },
+    }
+    const registry = new DrizzleEntityRegistry()
+
+    expect(() =>
+      registry.register(computedEntity, table, columns)
+    ).not.toThrow()
+    expect(
+      registry.get("registryRow")?.columnMap
+    ).not.toHaveProperty("displayName")
+  })
+
   it("rejects empty entity name", () => {
     const registry = new DrizzleEntityRegistry()
     expect(() =>

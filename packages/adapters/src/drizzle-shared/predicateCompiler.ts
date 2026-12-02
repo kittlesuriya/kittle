@@ -23,8 +23,48 @@ import type {
   PredicateRangeValue,
   PredicateValue,
 } from "kittle-core/domain"
+import { ConfigurationError } from "kittle-core/domain"
+import type { EntityDescriptor } from "kittle-core/ports"
 
 export type DrizzleColumnMap = Record<string, AnyColumn>
+
+export function assertNoComputedEntityFields<T>(
+  entity: Pick<EntityDescriptor<T>, "name" | "fields">,
+  data: Partial<T>
+): void {
+  const computedFields = Object.keys(entity.fields).filter((field) => {
+    const descriptor = entity.fields[field as keyof T & string]
+    return (
+      descriptor.computed && Object.prototype.hasOwnProperty.call(data, field)
+    )
+  })
+  if (computedFields.length > 0) {
+    throw new ConfigurationError(
+      `Cannot persist computed field${computedFields.length === 1 ? "" : "s"} ${computedFields.map((field) => `"${field}"`).join(", ")} on entity "${entity.name}".`
+    )
+  }
+}
+
+export function getEntityColumnSelection<T>(
+  entity: Pick<EntityDescriptor<T>, "fields">,
+  columnMap: DrizzleColumnMap
+): DrizzleColumnMap {
+  const selection: DrizzleColumnMap = {}
+  const missingFields: string[] = []
+  for (const field of Object.keys(entity.fields)) {
+    const descriptor = entity.fields[field as keyof T & string]
+    if (descriptor.computed) continue
+    const column = columnMap[field]
+    if (!column) missingFields.push(field)
+    else selection[field] = column
+  }
+  if (missingFields.length > 0) {
+    throw new ConfigurationError(
+      `Entity column selection is missing mapped fields: ${missingFields.join(", ")}`
+    )
+  }
+  return selection
+}
 
 function escapeLike(value: string): string {
   return value.replace(/[!%_]/g, "!$&")
@@ -158,25 +198,23 @@ export class DrizzlePredicateCompiler implements PredicateCompiler<
       case "literal":
         return filter.value ? sql`1 = 1` : sql`1 = 0`
       case "condition":
-        return strictBoolean(compileCondition(this.columnMap, filter))
+        return compileCondition(this.columnMap, filter)
       case "and": {
         if (filter.filters.length === 0) return sql`1 = 1`
         const compiled = filter.filters.map((child) => this.compile(child))
-        return strictBoolean(
-          compiled.length === 1
-            ? compiled[0]!
-            : (and(...compiled) ?? sql`1 = 1`)
-        )
+        return compiled.length === 1
+          ? compiled[0]!
+          : (and(...compiled) ?? sql`1 = 1`)
       }
       case "or": {
         if (filter.filters.length === 0) return sql`1 = 0`
         const compiled = filter.filters.map((child) => this.compile(child))
-        return strictBoolean(
-          compiled.length === 1 ? compiled[0]! : (or(...compiled) ?? sql`1 = 0`)
-        )
+        return compiled.length === 1
+          ? compiled[0]!
+          : (or(...compiled) ?? sql`1 = 0`)
       }
       case "not":
-        return strictBoolean(not(this.compile(filter.filter)))
+        return not(strictBoolean(this.compile(filter.filter)))
       default:
         throw new Error(
           `Unsupported predicate node kind: ${(filter as PredicateNode).kind}`

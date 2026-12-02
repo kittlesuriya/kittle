@@ -16,6 +16,8 @@ import type { SortSpec } from "kittle-core/ports"
 
 export type { FilterFieldMeta, FilterFieldType }
 
+const UTF8_ENCODER = new TextEncoder()
+
 export const DEFAULT_MAX_QUERY_JSON_BYTES = 64 * 1024
 export const DEFAULT_MAX_FILTER_VALUE_BYTES = 64 * 1024
 
@@ -24,7 +26,7 @@ function assertByteBound(
   maxBytes: number,
   message: string
 ): void {
-  if (new TextEncoder().encode(value).byteLength > maxBytes) {
+  if (UTF8_ENCODER.encode(value).byteLength > maxBytes) {
     throw new ValidationError(message)
   }
 }
@@ -138,16 +140,16 @@ function toPredicateValue(value: unknown): PredicateValue | undefined {
 
 function encodedValueByteLength(value: unknown): number {
   if (typeof value === "string")
-    return new TextEncoder().encode(value).byteLength
+    return UTF8_ENCODER.encode(value).byteLength
   if (value === null || value === undefined) return 0
   if (
     typeof value === "number" ||
     typeof value === "boolean" ||
     value instanceof Date
   ) {
-    return new TextEncoder().encode(String(value)).byteLength
+    return UTF8_ENCODER.encode(String(value)).byteLength
   }
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength
+  return UTF8_ENCODER.encode(JSON.stringify(value)).byteLength
 }
 
 const OPERATOR_MAP = new Map<string, PredicateOp>([
@@ -411,7 +413,7 @@ export function filtersToPredicate(
   ) {
     if (
       limits.maxSearchBytes !== undefined &&
-      new TextEncoder().encode(parsed.search).byteLength > limits.maxSearchBytes
+      UTF8_ENCODER.encode(parsed.search).byteLength > limits.maxSearchBytes
     ) {
       throw new ValidationError(
         `Search text exceeds the maximum of ${limits.maxSearchBytes} UTF-8 bytes`

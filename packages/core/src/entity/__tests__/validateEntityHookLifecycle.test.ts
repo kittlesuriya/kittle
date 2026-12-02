@@ -51,6 +51,7 @@ describe("P1-14 hook lifecycle hardening", () => {
       ...base(),
       crud: {
         list: {
+          normalizeQuery: (query: Record<string, string>) => query,
           beforeCommitTransform: async () => undefined,
           afterCommitRepresentation: async ({ result }: never) => result,
         },
@@ -62,6 +63,24 @@ describe("P1-14 hook lifecycle hardening", () => {
       },
     }
     expect(() => validateEntity(input as never, routes)).not.toThrow()
+  })
+
+  it("rejects computed display fields from persisted query configuration", () => {
+    const input = {
+      ...base(),
+      entity: {
+        ...base().entity,
+        fields: {
+          ...base().entity.fields,
+          displayName: { type: "string" as const, computed: true },
+        },
+      },
+      searchableColumns: ["displayName"],
+    }
+
+    expect(() => validateEntity(input as never, routes)).toThrow(
+      /computed field "displayName" as searchable/
+    )
   })
 
   it("rejects unknown crud route", () => {
@@ -86,6 +105,16 @@ describe("P1-14 hook lifecycle hardening", () => {
     const input = {
       ...base(),
       crud: { list: { beforeCommitTransform: "not-a-function" as never } },
+    }
+    expect(() => validateEntity(input as never, routes)).toThrow(
+      /must be a function/
+    )
+  })
+
+  it("rejects non-function list query normalizer", () => {
+    const input = {
+      ...base(),
+      crud: { list: { normalizeQuery: "not-a-function" as never } },
     }
     expect(() => validateEntity(input as never, routes)).toThrow(
       /must be a function/

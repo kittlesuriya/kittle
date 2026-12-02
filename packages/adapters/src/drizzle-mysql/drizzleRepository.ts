@@ -25,7 +25,11 @@ import type {
   DrizzleColumnMap,
   DrizzlePredicateCompiler,
 } from "./drizzlePredicateCompiler"
-import { DrizzlePredicateCompiler as DefaultDrizzlePredicateCompiler } from "./drizzlePredicateCompiler"
+import {
+  assertNoComputedEntityFields,
+  DrizzlePredicateCompiler as DefaultDrizzlePredicateCompiler,
+  getEntityColumnSelection,
+} from "./drizzlePredicateCompiler"
 import {
   BusinessRuleError,
   ConflictError,
@@ -36,6 +40,7 @@ import {
   ConfigurationError,
   OptimisticConcurrencyError,
 } from "kittle-core/domain"
+import { getAffectedRows } from "./mysqlUtils"
 
 export type SelectableRow = Record<string, unknown>
 
@@ -219,6 +224,16 @@ function rethrowConstraintError(
   }
   // MySQL foreign key constraint violation
   if (
+    code === "ER_ROW_IS_REFERENCED_2" ||
+    code === "ER_ROW_IS_REFERENCED" ||
+    code === "1451"
+  ) {
+    throw new BusinessRuleError(
+      resolveConstraintMessage(constraintMap, msg) ??
+        "Record is still referenced by related records"
+    )
+  }
+  if (
     code === "ER_NO_REFERENCED_ROW_2" ||
     code === "ER_NO_REFERENCED_ROW" ||
     code === "23503" ||
@@ -361,6 +376,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
     new DefaultDrizzlePredicateCompiler(args.columnMap)
   const primaryKey = resolvePrimaryKey(args.entity, args.columnMap)
   const primaryKeyColumn = args.columnMap[primaryKey]!
+  const selectFields = getEntityColumnSelection(args.entity, args.columnMap)
   const versionField = resolveVersionField(args.entity)
   const fallbackSortColumn = args.columnMap.createdAt ?? primaryKeyColumn
   const maxPageSize = args.maxPageSize ?? DEFAULT_MAX_PAGE_SIZE
@@ -404,15 +420,6 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       const whereClause = options?.filter
         ? predicateCompiler.compile(options.filter)
         : undefined
-      const [countResult] = await args.db
-        .select({ count: count() })
-        .from(args.table)
-        .where(whereClause)
-        .limit(1)
-
-      const rowCount = Number(
-        (countResult as { count?: number } | undefined)?.count ?? 0
-      )
       const orderBy = compileOrderBy(
         options?.sort,
         args.columnMap,
@@ -421,12 +428,25 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
         primaryKeyColumn
       )
       const rows = await args.db
-        .select()
+        .select(selectFields)
         .from(args.table)
         .where(whereClause)
         .orderBy(orderBy)
         .limit(pagination.pageSize)
         .offset(pagination.offset)
+      let rowCount: number
+      if (pagination.page === 1 && rows.length < pagination.pageSize) {
+        rowCount = rows.length
+      } else {
+        const [countResult] = await args.db
+          .select({ count: count() })
+          .from(args.table)
+          .where(whereClause)
+          .limit(1)
+        rowCount = Number(
+          (countResult as { count?: number } | undefined)?.count ?? 0
+        )
+      }
 
       return {
         rows: rows as T[],
@@ -436,6 +456,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       }
     },
     async insert(data: Partial<T>): Promise<T> {
+      assertNoComputedEntityFields(args.entity, data)
       try {
         await args.db.insert(args.table).values(data)
         // MySQL does not support .returning(). Fetch the inserted row by PK.
@@ -468,6 +489,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       data: Partial<T>,
       options?: UpdateWhereOptions
     ): Promise<T> {
+      assertNoComputedEntityFields(args.entity, data)
       assertVersionedWriteHasExpectedVersion(
         args.entity as unknown as EntityDescriptor<unknown>,
         options
@@ -499,7 +521,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
           .update(args.table)
           .set(setData)
           .where(whereClause)
-        if (result.affectedRows === 0) {
+        if (getAffectedRows(result) === 0) {
           if (options?.optimisticConcurrency) {
             throw new OptimisticConcurrencyError(
               `${args.entity.name} version mismatch: expected version ${String(options.optimisticConcurrency.expectedVersion)}`
@@ -526,6 +548,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       data: Partial<T>,
       options?: UpdateWhereOptions
     ): Promise<{ updatedCount: number }> {
+      assertNoComputedEntityFields(args.entity, data)
       guardEmptyPredicate(filter, "updateOneWhere", args.entity.name)
       guardAllRowDestructive(filter, "updateOneWhere", args.entity.name)
       assertVersionedWriteHasExpectedVersion(
@@ -542,12 +565,22 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       }
 
       const compiledFilter = predicateCompiler.compile(filter)
-      const matchingRows = await fetchMatchingPrimaryKeys<{ primaryKey: TId }>({
-        db: args.db,
-        table: args.table,
-        whereClause: compiledFilter,
-        primaryKeyColumn,
-      })
+      const primaryKeyEqualityValue =
+        filter.kind === "condition" &&
+        filter.op === "eq" &&
+        filter.field === primaryKey &&
+        filter.value !== undefined
+          ? filter.value
+          : undefined
+      const matchingRows =
+        primaryKeyEqualityValue !== undefined
+          ? [{ primaryKey: primaryKeyEqualityValue as TId }]
+          : await fetchMatchingPrimaryKeys<{ primaryKey: TId }>({
+              db: args.db,
+              table: args.table,
+              whereClause: compiledFilter,
+              primaryKeyColumn,
+            })
       if (matchingRows.length > 1) {
         throw new ValidationError(
           `${args.entity.name} updateOneWhere matched multiple rows`
@@ -582,13 +615,13 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
             .set(setData)
             .where(combinedWhere)
 
-          if (options?.optimisticConcurrency && result.affectedRows === 0) {
+          if (options?.optimisticConcurrency && getAffectedRows(result) === 0) {
             throw new OptimisticConcurrencyError(
               `${args.entity.name} version mismatch: expected version ${String(options.optimisticConcurrency.expectedVersion)}`
             )
           }
 
-          return { updatedCount: result.affectedRows }
+          return { updatedCount: getAffectedRows(result) }
         } catch (error) {
           if (error instanceof OptimisticConcurrencyError) throw error
           rethrowConstraintError(error, constraintMap)
@@ -600,7 +633,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
           .update(args.table)
           .set(setData)
           .where(oneRowFilter)
-        return { updatedCount: result.affectedRows }
+        return { updatedCount: getAffectedRows(result) }
       } catch (error) {
         rethrowConstraintError(error, constraintMap)
       }
@@ -610,6 +643,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       data: Partial<T>,
       options?: UpdateWhereOptions
     ): Promise<T | null> {
+      assertNoComputedEntityFields(args.entity, data)
       guardEmptyPredicate(filter, "updateOneWhereReturning", args.entity.name)
       guardAllRowDestructive(
         filter,
@@ -627,12 +661,22 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       }
 
       const compiledFilter = predicateCompiler.compile(filter)
-      const matchingRows = await fetchMatchingPrimaryKeys<{ primaryKey: TId }>({
-        db: args.db,
-        table: args.table,
-        whereClause: compiledFilter,
-        primaryKeyColumn,
-      })
+      const primaryKeyEqualityValue =
+        filter.kind === "condition" &&
+        filter.op === "eq" &&
+        filter.field === primaryKey &&
+        filter.value !== undefined
+          ? filter.value
+          : undefined
+      const matchingRows =
+        primaryKeyEqualityValue !== undefined
+          ? [{ primaryKey: primaryKeyEqualityValue as TId }]
+          : await fetchMatchingPrimaryKeys<{ primaryKey: TId }>({
+              db: args.db,
+              table: args.table,
+              whereClause: compiledFilter,
+              primaryKeyColumn,
+            })
       if (matchingRows.length > 1) {
         throw new ValidationError(
           `${args.entity.name} updateOneWhereReturning matched multiple rows`
@@ -665,13 +709,13 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
           .set(setData)
           .where(whereClause)
 
-        if (result.affectedRows === 0 && options?.optimisticConcurrency) {
+        if (getAffectedRows(result) === 0 && options?.optimisticConcurrency) {
           throw new OptimisticConcurrencyError(
             `${args.entity.name} version mismatch: expected version ${String(options.optimisticConcurrency.expectedVersion)}`
           )
         }
 
-        if (result.affectedRows === 0) return null
+        if (getAffectedRows(result) === 0) return null
 
         // Read back the updated row (MySQL has no .returning())
         return await fetchFirstByWhere<T>({
@@ -689,6 +733,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
       data: Partial<T>,
       options?: UpdateWhereOptions
     ): Promise<number> {
+      assertNoComputedEntityFields(args.entity, data)
       guardEmptyPredicate(filter, "updateManyWhere", args.entity.name)
       guardAllRowDestructive(filter, "updateManyWhere", args.entity.name)
       assertVersionedWriteHasExpectedVersion(
@@ -719,12 +764,12 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
           .update(args.table)
           .set(setData)
           .where(updateWhere)
-        if (options?.optimisticConcurrency && result.affectedRows === 0) {
+        if (options?.optimisticConcurrency && getAffectedRows(result) === 0) {
           throw new OptimisticConcurrencyError(
             `${args.entity.name} version mismatch: expected version ${String(options.optimisticConcurrency.expectedVersion)}`
           )
         }
-        return result.affectedRows
+        return getAffectedRows(result)
       } catch (error) {
         if (error instanceof OptimisticConcurrencyError) throw error
         rethrowConstraintError(error, constraintMap)
@@ -758,7 +803,7 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
               : eq(primaryKeyColumn, id as never)
           )
 
-        if (result.affectedRows === 0 && options?.idempotent !== true) {
+        if (getAffectedRows(result) === 0 && options?.idempotent !== true) {
           throw new NotFoundError(`${args.entity.name} record not found`)
         }
       } catch (error) {
@@ -800,12 +845,12 @@ export function createDrizzleRepository<T extends SelectableRow, TId = string>(
           .delete(args.table)
           .where(whereClause)
 
-        if (options?.optimisticConcurrency && result.affectedRows === 0) {
+        if (options?.optimisticConcurrency && getAffectedRows(result) === 0) {
           throw new OptimisticConcurrencyError(
             `${args.entity.name} version mismatch: expected version ${String(options.optimisticConcurrency.expectedVersion)}`
           )
         }
-        return { deletedCount: result.affectedRows }
+        return { deletedCount: getAffectedRows(result) }
       } catch (error) {
         if (
           error instanceof OptimisticConcurrencyError ||
