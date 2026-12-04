@@ -62,13 +62,13 @@ export function SecondarySidebar({
           type="button"
           onClick={onBack}
           className={cn(
-            "flex items-center gap-2 text-sm text-sidebar-foreground hover:text-sidebar-primary transition-colors",
+            "flex min-w-0 items-center gap-2 text-sm text-sidebar-foreground hover:text-sidebar-primary transition-colors",
             classNames?.secondaryBackButton
           )}
           aria-label={ARIA_LABELS.backButton}
         >
-          <ArrowLeft size={16} />
-          <span className="font-medium">
+          <ArrowLeft size={16} className="shrink-0" />
+          <span className="truncate font-medium">
             {t(`sidebar.links.${parentTitle}`, { defaultValue: parentTitle })}
           </span>
         </button>
@@ -108,9 +108,11 @@ export function SecondarySidebar({
                   classNames?.menuItem
                 )}
               >
-                <div className={`flex items-center ${iconGap}`}>
-                  {item.icon && <item.icon size={iconSize} />}
-                  <span>
+                <div className={`flex min-w-0 items-center ${iconGap}`}>
+                  {item.icon && (
+                    <item.icon size={iconSize} className="shrink-0" />
+                  )}
+                  <span className="truncate">
                     {t(`sidebar.links.${item.title}`, {
                       defaultValue: item.title,
                     })}
@@ -143,7 +145,7 @@ export function SecondarySidebar({
                 title={`${item.title}${item.badge ? ` (${String(item.badge)})` : ""}`}
               >
                 {item.icon && <item.icon size={iconSize} />}
-                <span className="flex-1">
+                <span className="flex-1 truncate">
                   {t(`sidebar.links.${item.title}`, {
                     defaultValue: item.title,
                   })}

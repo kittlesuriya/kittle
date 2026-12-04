@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.4`
+- `kittle-ui` — `0.2.5`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -37,6 +37,35 @@ Package versions are currently maintained independently:
 - Optional custom DataTable filter components via `filterConfig.component`.
   Custom filters receive persisted filter state plus update and clear callbacks,
   while QueryBuilder remains the default when no custom component is provided.
+
+## UI package `0.2.5` — 2026-12-04
+
+### Fixed
+
+- DataTable layout at narrow widths: the primary action collapses to an
+  icon-only button below `sm`, first/last pagination controls are hidden on
+  mobile, header labels stay on one line (the table scrolls horizontally),
+  and drag handles are hidden below `sm`.
+- DataTable loading, empty, and error states, the operation sheet/dialog, and
+  the pagination container now scale their padding and skeleton widths on
+  mobile.
+- SchemaForm action buttons stack full-width below `sm`; switch rows and
+  `FieldArray` compact rows no longer overflow with long labels.
+- Date and DateTime picker popovers, the shared `Popover`, and the user-menu
+  dropdown are clamped to the viewport width.
+- Sidebar drawer controls now follow `drawerBreakpoint` consistently: the
+  hamburger is shown below the breakpoint and the collapse button at/above it,
+  the drawer closes when the viewport crosses the breakpoint or the route
+  changes, and `showCollapse={false}` can no longer leave the sidebar in an
+  unreachable collapsed state.
+- Sidebar and secondary-navigation labels truncate within the drawer, the
+  mobile drawer has a close button, and Escape closes it.
+- `StatCard` values wrap instead of colliding with badges and sparklines.
+
+### Added
+
+- Sidebar toggles expose `aria-expanded`/`aria-controls`, and the page content
+  is marked `inert` while the mobile drawer is open.
 
 ## [Unreleased]
 

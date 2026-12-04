@@ -68,6 +68,7 @@ it("styles date calendar slots and preserves day, today, and clear callbacks", (
     "clear",
   ])
     expect(document.querySelector(`.${slot}`), slot).not.toBeNull()
+  expect(document.querySelector(".content")?.className).toContain("100vw")
   act(() => document.querySelector<HTMLButtonElement>(".month-button")?.click())
   expect(document.querySelector(".month-grid .month-choice")).not.toBeNull()
   act(() => document.querySelector<HTMLButtonElement>(".year-button")?.click())
@@ -135,6 +136,7 @@ it("styles datetime calendar and time controls and preserves clear callback", ()
     "dt-clear",
   ])
     expect(document.querySelector(`.${slot}`), slot).not.toBeNull()
+  expect(document.querySelector(".dt-content")?.className).toContain("100vw")
   act(() => document.querySelector<HTMLButtonElement>(".month-select")?.click())
   expect(document.querySelector(".month-popup")).not.toBeNull()
   expect(document.querySelector(".month-popup .month-option")).not.toBeNull()

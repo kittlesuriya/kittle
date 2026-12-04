@@ -197,7 +197,10 @@ export function DatePicker({
           {selectedDate ? formatDate(selectedDate) : <span>Pick a date</span>}
         </PopoverTrigger>
         <PopoverContent
-          className={cn("w-[300px] p-0", classNames?.content)}
+          className={cn(
+            "w-[min(300px,calc(100vw-1rem))] p-0",
+            classNames?.content
+          )}
           align="start"
           sideOffset={4}
         >

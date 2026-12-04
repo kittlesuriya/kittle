@@ -394,4 +394,170 @@ describe("sidebar styling slots", () => {
     })
     expect(logout).toHaveBeenCalledOnce()
   })
+
+  it("gates the mobile toggle and collapse controls on drawerBreakpoint", () => {
+    host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => {
+      root.render(
+        <Sidebar
+          title="Example"
+          drawerBreakpoint="lg"
+          useSecondary={false}
+          menuItems={[]}
+        >
+          Page
+        </Sidebar>
+      )
+    })
+    const menuButton = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Menu"]'
+    )
+    expect(menuButton?.classList.contains("lg:hidden")).toBe(true)
+    expect(menuButton?.classList.contains("md:hidden")).toBe(false)
+    const collapseButton = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Collapse sidebar"]'
+    )
+    expect(collapseButton?.classList.contains("hidden")).toBe(true)
+    expect(collapseButton?.classList.contains("lg:flex")).toBe(true)
+    expect(collapseButton?.classList.contains("md:flex")).toBe(false)
+  })
+
+  it("closes the mobile drawer with Escape", () => {
+    host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => {
+      root.render(
+        <Sidebar title="Example" useSecondary={false} menuItems={[]}>
+          Page
+        </Sidebar>
+      )
+    })
+    const menuButton = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Menu"]'
+    )
+    act(() => menuButton?.click())
+    expect(
+      host.querySelector('button[aria-label="Close menu overlay"]')
+    ).not.toBeNull()
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+    })
+    expect(
+      host.querySelector('button[aria-label="Close menu overlay"]')
+    ).toBeNull()
+  })
+
+  it("closes the mobile drawer when the viewport reaches the drawer breakpoint", () => {
+    const originalMatchMedia = window.matchMedia.bind(window)
+    let matches = false
+    const listeners = new Set<() => void>()
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({
+        get matches() {
+          return matches
+        },
+        media: "",
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: (_event: string, listener: () => void) => {
+          listeners.add(listener)
+        },
+        removeEventListener: (_event: string, listener: () => void) => {
+          listeners.delete(listener)
+        },
+        dispatchEvent: () => false,
+      }),
+    })
+
+    try {
+      host = document.createElement("div")
+      document.body.append(host)
+      root = createRoot(host)
+      act(() => {
+        root.render(
+          <Sidebar
+            title="Example"
+            drawerBreakpoint="lg"
+            useSecondary={false}
+            menuItems={[]}
+          >
+            Page
+          </Sidebar>
+        )
+      })
+      const menuButton = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Menu"]'
+      )
+      act(() => menuButton?.click())
+      expect(
+        host.querySelector('button[aria-label="Close menu overlay"]')
+      ).not.toBeNull()
+      const nav = host.querySelector("nav[aria-label='Primary']")
+      expect(menuButton?.getAttribute("aria-expanded")).toBe("true")
+      expect(menuButton?.getAttribute("aria-controls")).toBe(nav?.id)
+      expect(
+        host.querySelector("header")?.parentElement?.hasAttribute("inert")
+      ).toBe(true)
+
+      act(() => {
+        matches = true
+        listeners.forEach((listener) => listener())
+      })
+      expect(
+        host.querySelector('button[aria-label="Close menu overlay"]')
+      ).toBeNull()
+      expect(menuButton?.getAttribute("aria-expanded")).toBe("false")
+      expect(
+        host.querySelector("header")?.parentElement?.hasAttribute("inert")
+      ).toBe(false)
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      })
+    }
+  })
+
+  it("closes the mobile drawer when the route changes", () => {
+    host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+    const renderAt = (pathname: string) => {
+      root.render(
+        <UiRuntimeProvider
+          runtime={{
+            navigation: {
+              pathname,
+              search: "",
+              navigate: () => {},
+              hasRoute: () => true,
+            },
+          }}
+        >
+          <Sidebar title="Example" useSecondary={false} menuItems={[]}>
+            Page
+          </Sidebar>
+        </UiRuntimeProvider>
+      )
+    }
+    act(() => renderAt("/one"))
+    const menuButton = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Menu"]'
+    )
+    act(() => menuButton?.click())
+    expect(
+      host.querySelector('button[aria-label="Close menu overlay"]')
+    ).not.toBeNull()
+    act(() => renderAt("/two"))
+    expect(
+      host.querySelector('button[aria-label="Close menu overlay"]')
+    ).toBeNull()
+  })
 })

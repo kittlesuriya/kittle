@@ -250,11 +250,11 @@ export function FieldArray({
     >
       <div
         className={cn(
-          "flex items-center justify-between",
+          "flex flex-wrap items-center justify-between gap-2",
           classNames?.arrayHeader
         )}
       >
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1">
           <Label className={cn("text-sm font-medium", classNames?.arrayLabel)}>
             {label}
           </Label>
@@ -277,7 +277,7 @@ export function FieldArray({
             onClick={addItem}
             disabled={disabled}
             data-testid={`add-${name}-item`}
-            className={classNames?.arrayAddButton}
+            className={cn("shrink-0", classNames?.arrayAddButton)}
           >
             <Plus className="h-4 w-4 mr-1" />
             {t("common.add", { defaultValue: "Add" })} {singularLabel ?? label}
@@ -326,13 +326,13 @@ export function FieldArray({
               >
                 <div
                   className={cn(
-                    "flex items-center gap-3",
+                    "flex flex-wrap items-center gap-2 sm:gap-3",
                     classNames?.arrayCompactContent
                   )}
                 >
                   <h4
                     className={cn(
-                      "min-w-0 flex-1 truncate text-sm font-medium",
+                      "w-full min-w-0 truncate text-sm font-medium sm:w-auto sm:flex-1",
                       classNames?.arrayItemHeader
                     )}
                   >
@@ -358,7 +358,7 @@ export function FieldArray({
                       <div
                         key={field.name}
                         className={cn(
-                          "w-44 shrink-0",
+                          "w-full shrink-0 sm:w-44",
                           styles.classNames?.field
                         )}
                       >
@@ -407,7 +407,7 @@ export function FieldArray({
                       onClick={() => removeItem(index)}
                       disabled={disabled}
                       data-testid={`remove-${name}-item-${index}`}
-                      className={classNames?.arrayRemoveButton}
+                      className={cn("ml-auto", classNames?.arrayRemoveButton)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>

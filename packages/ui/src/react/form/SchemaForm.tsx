@@ -612,8 +612,8 @@ export function SchemaForm<T extends z.ZodTypeAny>({
 
                 return (
                   <div className={cn(spanClass, resolvedClassNames.field)}>
-                    <div className="flex items-center justify-between py-2">
-                      <div className="flex items-center gap-1">
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-1">
                         <Label
                           htmlFor={fieldIdFor(cfg.name)}
                           className={cn(
@@ -930,7 +930,7 @@ export function SchemaForm<T extends z.ZodTypeAny>({
             return (
               <div
                 className={cn(
-                  "flex items-center justify-end gap-2",
+                  "flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end",
                   classNames?.actions
                 )}
               >
@@ -940,7 +940,7 @@ export function SchemaForm<T extends z.ZodTypeAny>({
                     variant="outline"
                     onClick={onCancel}
                     disabled={Boolean(isSubmitting) || isFormDisabled}
-                    className={classNames?.cancelButton}
+                    className={cn("w-full sm:w-auto", classNames?.cancelButton)}
                   >
                     {t("common.cancel", { defaultValue: "Cancel" })}
                   </Button>
@@ -954,7 +954,7 @@ export function SchemaForm<T extends z.ZodTypeAny>({
                       form.reset()
                     }}
                     disabled={Boolean(isSubmitting) || isFormDisabled}
-                    className={classNames?.resetButton}
+                    className={cn("w-full sm:w-auto", classNames?.resetButton)}
                   >
                     {t("common.reset", { defaultValue: "Reset" })}
                   </Button>
@@ -962,10 +962,7 @@ export function SchemaForm<T extends z.ZodTypeAny>({
                 <Button
                   type="submit"
                   disabled={Boolean(isSubmitting) || isFormDisabled}
-                  className={cn(
-                    onCancel || onReset ? "" : "w-full",
-                    classNames?.submitButton
-                  )}
+                  className={cn("w-full sm:w-auto", classNames?.submitButton)}
                   title={`${submitLabel} (${formatHotkey("alt+enter")})`}
                 >
                   {isSubmitting ? (

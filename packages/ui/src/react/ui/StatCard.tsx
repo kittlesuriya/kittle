@@ -84,13 +84,13 @@ export function StatCard({
         >
           {label}
         </span>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           {isLoading ? (
             <Skeleton className="h-8 w-20" />
           ) : (
             <span
               className={cn(
-                "tracking-tight tabular-nums",
+                "min-w-0 break-words tracking-tight tabular-nums",
                 size === "md" ? "text-3xl font-bold" : "text-2xl font-bold",
                 styles.value,
                 valueClassName

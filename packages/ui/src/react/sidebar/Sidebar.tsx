@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useCallback,
+  useId,
   type CSSProperties,
 } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
@@ -17,8 +18,9 @@ import { useFilteredMenuSections } from "../../core/menu/useFilteredMenuSections
 import { useGlobalHotkeys, normaliseHotkey } from "../../core/menu/hotKeys"
 import {
   HIDE_BUTTON,
-  SHOW_PILL,
+  SHOW_BUTTON,
   DESKTOP_SIDEBAR,
+  DRAWER_BREAKPOINT_PX,
   SEARCH_H,
   PILL_W,
   NAV_CONTAINER,
@@ -78,6 +80,7 @@ export function Sidebar({
 
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const sidebarId = useId()
   const [search, setSearch] = useState("")
   const [openDropdown, setOpenDropdown] = useState<number | null>(null)
   const [flyoutStyle, setFlyoutStyle] = useState<CSSProperties>({})
@@ -171,7 +174,7 @@ export function Sidebar({
   }, [menuItems, hasRoute])
 
   const hideBtn = HIDE_BUTTON[drawerBreakpoint]
-  const showPill = SHOW_PILL[drawerBreakpoint]
+  const showButton = SHOW_BUTTON[drawerBreakpoint]
   const desktopCt = DESKTOP_SIDEBAR[drawerBreakpoint]
   const toggleMobile = () => setMobileOpen((open) => !open)
   const toggleSidebar = () => {
@@ -304,7 +307,7 @@ export function Sidebar({
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [secondaryOpen, secondaryConfig.closeOnOutsideClick, closeSecondary])
 
-  const effectiveCollapsed = mobileOpen ? false : collapsed
+  const effectiveCollapsed = !showCollapse || mobileOpen ? false : collapsed
   const widthClass = effectiveCollapsed ? "w-17" : "w-68"
 
   const searchPad = SEARCH_H[density]
@@ -381,6 +384,47 @@ export function Sidebar({
   }, [showSearch])
 
   useGlobalHotkeys(hotkeyMap)
+
+  // Escape closes the mobile drawer, matching common off-canvas behaviour.
+  useEffect(() => {
+    if (!mobileOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        setMobileOpen(false)
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [mobileOpen])
+
+  // The drawer and the collapse control must swap at exactly the configured
+  // breakpoint. CSS does the visual swap; this effect keeps the JavaScript
+  // state in sync when the viewport crosses that breakpoint (for example
+  // opening the drawer on a phone, then rotating or resizing to desktop).
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return
+    }
+    const query = window.matchMedia(
+      `(min-width: ${DRAWER_BREAKPOINT_PX[drawerBreakpoint]}px)`
+    )
+    const sync = () => {
+      if (query.matches) setMobileOpen(false)
+    }
+    sync()
+    query.addEventListener?.("change", sync)
+    return () => query.removeEventListener?.("change", sync)
+  }, [drawerBreakpoint])
+
+  // A mobile tap on a menu item navigates but should not leave the drawer
+  // covering the newly opened page.
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [pathname])
 
   const searchTerm = search.trim().toLowerCase()
 
@@ -527,11 +571,13 @@ export function Sidebar({
 
       <nav
         ref={sidebarRef}
+        id={sidebarId}
         aria-label="Primary"
         className={cn(
           "flex flex-col shadow-lg bg-sidebar text-sidebar-foreground",
           "transition-all duration-300",
           widthClass,
+          "max-w-[85vw]",
           desktopCt,
           "fixed inset-y-0 left-0",
           // Mobile drawer must paint above the scrim (z-overlay).
@@ -548,6 +594,7 @@ export function Sidebar({
           title={resolvedTitle}
           subtitle={subtitle}
           homeLink={homeLink}
+          onClose={mobileOpen ? toggleMobile : undefined}
           classNames={classNames}
         />
 
@@ -648,7 +695,10 @@ export function Sidebar({
         )}
       </nav>
 
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        inert={mobileOpen ? true : undefined}
+      >
         <header
           className={cn(
             "z-sticky flex min-h-16 items-center justify-between gap-2 border-b border-border/70 bg-card/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6",
@@ -658,8 +708,15 @@ export function Sidebar({
           <button
             type="button"
             onClick={toggleMobile}
-            className={`md:hidden p-1.5 shrink-0 ${RADIUS.md} bg-card shadow`}
+            className={cn(
+              "p-1.5 shrink-0",
+              RADIUS.md,
+              "bg-card shadow",
+              hideBtn
+            )}
             aria-label={t("sidebar.menu", { defaultValue: "Menu" })}
+            aria-expanded={mobileOpen}
+            aria-controls={sidebarId}
           >
             <svg
               className="w-5 h-5 text-foreground"
@@ -682,11 +739,11 @@ export function Sidebar({
               type="button"
               onClick={toggleSidebar}
               className={cn(
-                showPill,
+                showButton,
                 "group z-sticky",
                 pillSize,
                 `${RADIUS.md} bg-card shadow h-9 w-9`,
-                "hidden md:flex items-center justify-center text-primary",
+                "items-center justify-center text-primary",
                 "transition-all duration-200",
                 "hover:bg-primary hover:text-primary-foreground",
                 "focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
@@ -697,6 +754,8 @@ export function Sidebar({
                   ? t("sidebar.expand", { defaultValue: "Expand sidebar" })
                   : t("sidebar.collapse", { defaultValue: "Collapse sidebar" })
               }
+              aria-expanded={!collapsed}
+              aria-controls={sidebarId}
             >
               {collapsed ? (
                 <ChevronRight
@@ -720,9 +779,9 @@ export function Sidebar({
             <div className="flex-1" />
           )}
 
-          <div className="flex shrink-0 items-center gap-1 rounded-xl border border-border/70 bg-background/70 p-1 shadow-xs">
+          <div className="flex min-w-0 items-center gap-1 rounded-xl border border-border/70 bg-background/70 p-1 shadow-xs">
             {headerActions ? (
-              <div className="flex items-center gap-0.5 border-r border-border/70 pr-1">
+              <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto border-r border-border/70 pr-1">
                 {headerActions}
               </div>
             ) : null}

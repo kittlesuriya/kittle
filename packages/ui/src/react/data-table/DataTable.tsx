@@ -737,11 +737,11 @@ export function DataTable<TData extends RowWithId>({
           >
             <h2
               className={cn(
-                "text-lg sm:text-2xl font-semibold text-table-heading flex items-center flex-wrap gap-2",
+                "flex min-w-0 flex-wrap items-center gap-2 text-lg sm:text-2xl font-semibold text-table-heading",
                 classNames?.title
               )}
             >
-              <span>
+              <span className="min-w-0 break-words">
                 {translationNamespace
                   ? t(`${translationNamespace}.manage`, {
                       defaultValue: `Manage ${title}`,
@@ -751,28 +751,30 @@ export function DataTable<TData extends RowWithId>({
                       title,
                     })}
               </span>
-              {rowCount > 0 && (
-                <Badge
+              <span className="inline-flex shrink-0 items-center gap-2">
+                {rowCount > 0 && (
+                  <Badge
+                    className={cn(
+                      "bg-secondary text-secondary-foreground font-normal text-xs",
+                      classNames?.titleBadge
+                    )}
+                  >
+                    {rowCount} {t("common.items", { defaultValue: "items" })}
+                  </Badge>
+                )}
+                <button
+                  type="button"
+                  title="Documentation"
+                  aria-label="Documentation"
+                  onClick={() => docs.open(activeDocModuleKey, scope)}
                   className={cn(
-                    "bg-secondary text-secondary-foreground font-normal text-xs",
-                    classNames?.titleBadge
+                    "cursor-pointer p-1.5 rounded-md bg-primary/20 text-primary-ink hover:bg-primary/30 transition-colors dark:rounded-2xl dark:bg-accent dark:text-primary dark:hover:bg-accent",
+                    classNames?.documentationButton
                   )}
                 >
-                  {rowCount} {t("common.items", { defaultValue: "items" })}
-                </Badge>
-              )}
-              <button
-                type="button"
-                title="Documentation"
-                aria-label="Documentation"
-                onClick={() => docs.open(activeDocModuleKey, scope)}
-                className={cn(
-                  "cursor-pointer p-1.5 rounded-md bg-primary/20 text-primary-ink hover:bg-primary/30 transition-colors dark:rounded-2xl dark:bg-accent dark:text-primary dark:hover:bg-accent",
-                  classNames?.documentationButton
-                )}
-              >
-                <BookOpen size={18} />
-              </button>
+                  <BookOpen size={18} />
+                </button>
+              </span>
             </h2>
 
             <TableToolbar
@@ -798,7 +800,12 @@ export function DataTable<TData extends RowWithId>({
             />
           </div>
 
-          <div className={cn("overflow-auto flex-1", classNames?.scrollArea)}>
+          <div
+            className={cn(
+              "overflow-auto overscroll-x-contain flex-1",
+              classNames?.scrollArea
+            )}
+          >
             <table
               aria-label={title}
               className={cn("w-full border-collapse", classNames?.table)}
@@ -836,7 +843,7 @@ export function DataTable<TData extends RowWithId>({
           {showPagination && (
             <div
               className={cn(
-                "px-6 border-t border-border flex-none bg-card py-2 dark:rounded-b-lg",
+                "px-3.5 sm:px-6 border-t border-border flex-none bg-card py-2 dark:rounded-b-lg",
                 classNames?.paginationContainer
               )}
             >

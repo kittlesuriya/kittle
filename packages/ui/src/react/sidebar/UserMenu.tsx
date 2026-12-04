@@ -108,7 +108,10 @@ export function UserMenu({
 
       <DropdownMenuContent
         align="end"
-        className={cn("w-72 p-0 ring-0", classNames?.userMenuContent)}
+        className={cn(
+          "w-72 max-w-[calc(100vw-1rem)] p-0 ring-0",
+          classNames?.userMenuContent
+        )}
       >
         {/* User Profile */}
         <div

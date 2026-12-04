@@ -39,19 +39,19 @@ export function TablePagination<TData extends RowData>({
     <nav
       aria-label={t("common.pagination", { defaultValue: "Pagination" })}
       className={cn(
-        "flex flex-col sm:flex-row justify-between items-center py-4 px-2",
+        "flex flex-col justify-between items-center gap-3 px-0 py-3 sm:flex-row sm:gap-0 sm:px-2 sm:py-4",
         classNames?.pagination
       )}
     >
       <div
         className={cn(
-          "flex items-center space-x-3 mb-3 sm:mb-0",
+          "flex flex-wrap items-center justify-center gap-2 sm:gap-3",
           classNames?.paginationPageSize
         )}
       >
         <span
           className={cn(
-            "text-sm text-muted-foreground",
+            "text-xs text-muted-foreground sm:text-sm",
             classNames?.paginationLabel
           )}
         >
@@ -90,7 +90,7 @@ export function TablePagination<TData extends RowData>({
 
       <div
         className={cn(
-          "flex items-center space-x-2",
+          "flex flex-wrap items-center justify-center gap-1.5 sm:gap-2",
           classNames?.paginationNavigation
         )}
       >
@@ -100,7 +100,7 @@ export function TablePagination<TData extends RowData>({
           size="icon-sm"
           onClick={() => table.setPageIndex(0)}
           disabled={!table.getCanPreviousPage()}
-          className={classNames?.paginationButton}
+          className={cn("hidden sm:inline-flex", classNames?.paginationButton)}
         >
           <span className="sr-only">
             {t("common.go_to_first_page", { defaultValue: "Go to first page" })}
@@ -125,7 +125,7 @@ export function TablePagination<TData extends RowData>({
 
         <span
           className={cn(
-            "text-sm px-3 py-1 bg-background border border-input rounded-md min-w-[90px] text-center font-medium h-8 flex items-center justify-center",
+            "text-xs px-2 py-1 bg-background border border-input rounded-md min-w-[72px] text-center font-medium h-8 flex items-center justify-center sm:text-sm sm:px-3 sm:min-w-[90px]",
             classNames?.paginationPageIndicator
           )}
         >
@@ -151,7 +151,7 @@ export function TablePagination<TData extends RowData>({
           size="icon-sm"
           onClick={() => table.setPageIndex(pageCount - 1)}
           disabled={!table.getCanNextPage()}
-          className={classNames?.paginationButton}
+          className={cn("hidden sm:inline-flex", classNames?.paginationButton)}
         >
           <span className="sr-only">
             {t("common.go_to_last_page", { defaultValue: "Go to last page" })}

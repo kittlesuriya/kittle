@@ -532,4 +532,45 @@ describe("SchemaForm classNames", () => {
       expect(document.querySelector(`.${slot}`), slot).not.toBeNull()
     }
   })
+
+  it("stacks the form action footer and makes every action full-width on mobile", () => {
+    const container = render(
+      <SchemaForm
+        schema={z.object({ name: z.string() })}
+        onCancel={() => {}}
+        onReset={() => {}}
+        classNames={{ actions: "form-actions" }}
+      />
+    )
+    const actions = container.querySelector(".form-actions")
+    hasClasses(actions, "flex-col-reverse", "sm:flex-row")
+    const buttons = Array.from(actions?.querySelectorAll("button") ?? [])
+    expect(buttons).toHaveLength(3)
+    for (const button of buttons) {
+      expect(button.classList.contains("w-full")).toBe(true)
+      expect(button.classList.contains("sm:w-auto")).toBe(true)
+    }
+  })
+
+  it("stacks compact array rows and their fields on mobile", () => {
+    const container = render(
+      <FieldArray
+        name="rows"
+        label="Rows"
+        compactItems
+        itemFields={[
+          { name: "value", label: "Value", type: "text" },
+          { name: "note", label: "Note", type: "text" },
+        ]}
+        value={[{ __localId: "r1", value: "a", note: "b" }]}
+        onChange={() => {}}
+        classNames={{ arrayCompactContent: "compact-row" }}
+        fieldStyles={{
+          "rows.*.value": { classNames: { field: "compact-field" } },
+        }}
+      />
+    )
+    hasClasses(container.querySelector(".compact-row"), "flex-wrap")
+    hasClasses(container.querySelector(".compact-field"), "w-full", "sm:w-44")
+  })
 })

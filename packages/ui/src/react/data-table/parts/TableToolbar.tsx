@@ -63,20 +63,21 @@ export function TableToolbar<TData extends RowData>({
   return (
     <div
       className={cn(
-        "flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto",
+        "flex min-w-0 flex-wrap items-center justify-between gap-2 w-full sm:w-auto sm:flex-nowrap sm:justify-end",
         classNames?.toolbar
       )}
     >
       {/* Utilities Group (Columns, Export, Refresh) */}
       <div
         className={cn(
-          "flex items-center gap-1.5 sm:gap-2",
+          "flex min-w-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2",
           classNames?.toolbarButtons
         )}
       >
         {showColumnMenu && (
           <DropdownMenu>
             <DropdownMenuTrigger
+              aria-label={t("common.columns", { defaultValue: "Columns" })}
               render={
                 <Button
                   variant="outline"
@@ -159,6 +160,7 @@ export function TableToolbar<TData extends RowData>({
         {hasExports && (
           <DropdownMenu>
             <DropdownMenuTrigger
+              aria-label={t("common.export", { defaultValue: "Export" })}
               disabled={Boolean(isExporting)}
               render={
                 <Button
@@ -216,6 +218,7 @@ export function TableToolbar<TData extends RowData>({
             classNames?.refreshButton
           )}
           title={t("common.refresh", { defaultValue: "Refresh" })}
+          aria-label={t("common.refresh", { defaultValue: "Refresh" })}
         >
           <RefreshCw size={15} />
           <span className="hidden sm:inline">
@@ -230,15 +233,18 @@ export function TableToolbar<TData extends RowData>({
           type="button"
           onClick={onAdd}
           className={cn(
-            "cursor-pointer size-9 p-0 sm:h-9 sm:w-auto sm:px-3 gap-1.5 shrink-0",
+            "cursor-pointer size-9 shrink-0 p-0 sm:h-9 sm:w-auto sm:px-3 gap-1.5",
             classNames?.addButton
           )}
           title={`${addButtonText} (${formatHotkey("alt+n")})`}
+          aria-label={addButtonText}
         >
           <Plus size={16} />
-          {typeof addButtonText === "string"
-            ? addButtonText.replace(/^\+\s*/, "")
-            : addButtonText}
+          <span className="hidden whitespace-nowrap sm:inline">
+            {typeof addButtonText === "string"
+              ? addButtonText.replace(/^\+\s*/, "")
+              : addButtonText}
+          </span>
           <kbd
             className={`${hotkeyClasses} hidden sm:inline`}
             aria-hidden="true"

@@ -145,7 +145,7 @@ function HeaderCell<TData extends RowData>({
       colSpan={header.colSpan}
       style={widthStyle}
       className={cn(
-        `relative px-3 py-3.5 text-xs font-semibold uppercase tracking-wide text-table-heading ${thClass} ${
+        `relative px-3 py-3.5 text-xs font-semibold uppercase tracking-wide text-table-heading whitespace-nowrap ${thClass} ${
           dragging ? "opacity-60" : ""
         }`,
         className
@@ -159,7 +159,7 @@ function HeaderCell<TData extends RowData>({
             type="button"
             aria-label={`Reorder ${columnLabel} column`}
             title="Drag to reorder"
-            className="shrink-0 cursor-grab active:cursor-grabbing touch-none select-none text-muted-foreground hover:text-foreground transition-colors dark:text-muted-foreground/50 dark:hover:text-muted-foreground"
+            className="hidden shrink-0 cursor-grab active:cursor-grabbing touch-none select-none text-muted-foreground hover:text-foreground transition-colors sm:inline-flex dark:text-muted-foreground/50 dark:hover:text-muted-foreground"
           >
             <GripVertical size={14} />
           </button>

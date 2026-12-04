@@ -283,6 +283,51 @@ describe("DataTable styling integration", () => {
   })
 })
 
+describe("DataTable responsive defaults", () => {
+  it("collapses the add-button label below sm while keeping its accessible name", () => {
+    const container = renderTable(undefined, undefined, {
+      add: { label: "Add Coupon", handler: () => {} },
+    })
+    const addButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Add Coupon"]'
+    )
+    expect(addButton).not.toBeNull()
+    const label = Array.from(addButton!.querySelectorAll("span")).find(
+      (span) => span.textContent === "Add Coupon"
+    )
+    expect(label?.classList.contains("hidden")).toBe(true)
+    expect(label?.classList.contains("sm:inline")).toBe(true)
+  })
+
+  it("hides first/last pagination and the drag handle below sm", () => {
+    const container = renderTable()
+    const firstPage = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("Go to first page")
+    )
+    const lastPage = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("Go to last page")
+    )
+    for (const button of [firstPage, lastPage]) {
+      expect(button).toBeDefined()
+      expect(button?.classList.contains("hidden")).toBe(true)
+      expect(button?.classList.contains("sm:inline-flex")).toBe(true)
+    }
+    const handle = container.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Reorder"]'
+    )
+    expect(handle?.classList.contains("hidden")).toBe(true)
+    expect(handle?.classList.contains("sm:inline-flex")).toBe(true)
+  })
+
+  it("keeps header labels on one line and scrolls the table horizontally", () => {
+    const container = renderTable()
+    expect(
+      container.querySelector("th")?.classList.contains("whitespace-nowrap")
+    ).toBe(true)
+    expect(container.querySelector(".overscroll-x-contain")).not.toBeNull()
+  })
+})
+
 describe("DataTable custom filter integration", () => {
   it("renders custom filters instead of QueryBuilder and connects them to table state", () => {
     function CustomFilters({

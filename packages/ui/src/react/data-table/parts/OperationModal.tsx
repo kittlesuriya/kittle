@@ -32,7 +32,6 @@ import {
 import { useModalDepth } from "../../ui/modal"
 import { cn } from "../../../core/cn"
 
-
 interface OperationModalProps<TData> {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -129,7 +128,7 @@ export function OperationModal<TData>({
     <Dialog open={open} onOpenChange={handleRootOpenChange}>
       <DialogContent
         aria-labelledby={titleId}
-        className={cn(`max-w-2xl ${widthClass}`, className)}
+        className={cn(`max-w-2xl ${widthClass} p-4 sm:p-6`, className)}
         classNames={dialogClassNames}
       >
         {children}
@@ -188,7 +187,7 @@ export function OperationModal<TData>({
   const sheetHeader = (
     <SheetHeader
       className={cn(
-        "flex flex-row items-center gap-4 space-y-0 text-left border-b pb-6 px-6 pt-6 shrink-0",
+        "flex flex-row items-center gap-4 space-y-0 text-left border-b pb-4 pt-4 px-4 shrink-0 sm:pb-6 sm:pt-6 sm:px-6",
         classNames?.operationModalHeader
       )}
     >
@@ -197,10 +196,13 @@ export function OperationModal<TData>({
           {icon}
         </div>
       )}
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         <SheetTitle
           id={titleId}
-          className={cn("text-2xl font-bold", classNames?.operationModalTitle)}
+          className={cn(
+            "text-xl font-bold sm:text-2xl",
+            classNames?.operationModalTitle
+          )}
         >
           {titleText}
         </SheetTitle>
@@ -224,7 +226,7 @@ export function OperationModal<TData>({
       {isSheetMode ? sheetHeader : dialogHeader}
       <div
         className={cn(
-          "px-6 py-6 text-sm text-muted-foreground",
+          "px-4 py-5 text-sm text-muted-foreground sm:px-6 sm:py-6",
           classNames?.operationModalBody
         )}
       >
@@ -233,12 +235,12 @@ export function OperationModal<TData>({
       {isSheetMode ? (
         <SheetFooter
           className={cn(
-            "flex justify-end gap-2 px-6 py-4",
+            "flex flex-col-reverse justify-end gap-2 px-4 py-4 sm:flex-row sm:px-6",
             classNames?.operationModalFooter
           )}
         >
           <Button
-            className={classNames?.operationCancel}
+            className={cn("w-full sm:w-auto", classNames?.operationCancel)}
             variant="secondary"
             type="button"
             onClick={handleClose}
@@ -247,7 +249,7 @@ export function OperationModal<TData>({
           </Button>
           <Button
             variant="destructive"
-            className={classNames?.operationConfirm}
+            className={cn("w-full sm:w-auto", classNames?.operationConfirm)}
             type="button"
             onClick={() => onExecute(rowData ?? undefined)}
             disabled={isLoading}
@@ -289,8 +291,8 @@ export function OperationModal<TData>({
         <div
           className={cn(
             isSheetMode
-              ? "flex-1 overflow-y-auto overflow-x-hidden px-6 py-6"
-              : "p-6",
+              ? "flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 sm:py-6"
+              : "p-4 sm:p-6",
             classNames?.operationModalBody
           )}
         >

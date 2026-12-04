@@ -17,7 +17,9 @@ export function TableErrorState({
   retryClassName,
 }: TableErrorStateProps): React.ReactElement {
   return (
-    <div className={cn("w-full rounded-lg border bg-card p-6", className)}>
+    <div
+      className={cn("w-full rounded-lg border bg-card p-4 sm:p-6", className)}
+    >
       <div className="flex flex-col items-center gap-4 text-center">
         <div
           className={cn(

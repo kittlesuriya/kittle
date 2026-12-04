@@ -35,25 +35,28 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center py-16 px-4",
+        "flex flex-col items-center justify-center py-10 px-4 sm:py-16",
         className,
         classNames?.root
       )}
     >
-      <div className={cn("relative mb-6", classNames?.iconWrap)}>
+      <div className={cn("relative mb-4 sm:mb-6", classNames?.iconWrap)}>
         <div
           className={cn(
-            "size-20 rounded-full bg-muted flex items-center justify-center",
+            "size-16 rounded-full bg-muted flex items-center justify-center sm:size-20",
             classNames?.iconBackground
           )}
         >
           <Icon
-            className={cn("size-10 text-muted-foreground/50", classNames?.icon)}
+            className={cn(
+              "size-8 text-muted-foreground/50 sm:size-10",
+              classNames?.icon
+            )}
           />
         </div>
         <div
           className={cn(
-            "absolute inset-0 size-20 rounded-full bg-primary/5 animate-pulse",
+            "absolute inset-0 size-16 rounded-full bg-primary/5 animate-pulse sm:size-20",
             classNames?.pulse
           )}
         />

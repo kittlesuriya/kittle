@@ -185,6 +185,8 @@ export interface SidebarHeaderProps {
   title: string
   subtitle?: string
   homeLink: string
+  /** Renders a close affordance when provided (used by the mobile drawer). */
+  onClose?: () => void
   classNames?: SidebarClassNames
 }
 

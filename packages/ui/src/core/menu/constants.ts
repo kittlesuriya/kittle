@@ -72,6 +72,14 @@ export const BREAKPOINTS = {
   desktop: 1280,
 } as const
 
+/** Pixel value for each drawer breakpoint (matches Tailwind's defaults). */
+export const DRAWER_BREAKPOINT_PX: Record<DrawerBreakpoint, number> = {
+  sm: 640,
+  md: 768,
+  lg: 1024,
+  xl: 1280,
+}
+
 export const HIDE_BUTTON: Record<DrawerBreakpoint, string> = {
   sm: "sm:hidden",
   md: "md:hidden",
@@ -84,6 +92,14 @@ export const SHOW_PILL: Record<DrawerBreakpoint, string> = {
   md: "hidden md:block",
   lg: "hidden lg:block",
   xl: "hidden xl:block",
+}
+
+/** Same breakpoint gate as SHOW_PILL, but for flex containers/buttons. */
+export const SHOW_BUTTON: Record<DrawerBreakpoint, string> = {
+  sm: "hidden sm:flex",
+  md: "hidden md:flex",
+  lg: "hidden lg:flex",
+  xl: "hidden xl:flex",
 }
 
 export const DESKTOP_SIDEBAR: Record<DrawerBreakpoint, string> = {

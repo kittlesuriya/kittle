@@ -43,25 +43,25 @@ export function TableLoadingState({
         {/* Header Section */}
         <div
           className={cn(
-            "flex flex-col gap-4 px-6 py-4 md:flex-row md:items-center md:justify-between",
+            "flex flex-col gap-4 px-4 py-3 sm:px-6 sm:py-4 md:flex-row md:items-center md:justify-between",
             classNames?.loadingHeader
           )}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Title Skeleton with a hint of the orange color in opacity */}
-            <Skeleton className="h-7 w-48 rounded-lg bg-primary/10" />
-            <Skeleton className="h-5 w-14 rounded-full bg-muted/60" />
+            <Skeleton className="h-7 w-40 rounded-lg bg-primary/10 sm:w-48" />
+            <Skeleton className="h-5 w-12 rounded-full bg-muted/60 sm:w-14" />
           </div>
 
           <div
             className={cn(
-              "flex items-center gap-3",
+              "flex flex-wrap items-center gap-2 sm:gap-3",
               classNames?.loadingToolbar
             )}
           >
-            <Skeleton className="h-9 w-24 rounded-lg border" />
-            <Skeleton className="h-9 w-20 rounded-lg border" />
-            <Skeleton className="h-9 w-28 rounded-lg bg-primary/20" />
+            <Skeleton className="h-9 w-20 rounded-lg border sm:w-24" />
+            <Skeleton className="h-9 w-16 rounded-lg border sm:w-20" />
+            <Skeleton className="h-9 w-20 rounded-lg bg-primary/20 sm:w-28" />
           </div>
         </div>
 
@@ -75,7 +75,7 @@ export function TableLoadingState({
                 {Array.from({ length: safeColumnCount }).map((_, i) => (
                   <th
                     key={i}
-                    className="px-6 py-3 text-left border-b border-border/30"
+                    className="px-3 py-3 text-left border-b border-border/30 sm:px-6"
                   >
                     <Skeleton
                       className={cn("h-3", i === 0 ? "w-16" : "w-20")}
@@ -103,7 +103,7 @@ export function TableLoadingState({
                       <td
                         key={colIndex}
                         className={cn(
-                          "px-6 py-3 align-middle",
+                          "px-3 py-3 align-middle sm:px-6",
                           classNames?.loadingCell
                         )}
                       >
@@ -140,20 +140,20 @@ export function TableLoadingState({
         {/* Footer Section */}
         <div
           className={cn(
-            "flex items-center justify-between px-6 py-4 border-t bg-card",
+            "flex flex-col items-center gap-3 px-4 py-3 border-t bg-card sm:flex-row sm:justify-between sm:px-6 sm:py-4",
             classNames?.loadingFooter
           )}
         >
-          <div className="flex items-center gap-3">
-            <Skeleton className="h-4 w-28" />
+          <div className="flex flex-wrap items-center gap-3">
+            <Skeleton className="h-4 w-24 sm:w-28" />
             <Skeleton className="h-9 w-16 rounded-lg border" />
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
             <div className="flex gap-1">
               <Skeleton className="h-8 w-8 rounded-md border" />
               <Skeleton className="h-8 w-8 rounded-md border" />
             </div>
-            <Skeleton className="h-9 w-24 rounded-md border" />
+            <Skeleton className="h-9 w-20 rounded-md border sm:w-24" />
             <div className="flex gap-1">
               <Skeleton className="h-8 w-8 rounded-md border" />
               <Skeleton className="h-8 w-8 rounded-md border" />

@@ -478,7 +478,10 @@ export function DateTimePicker({
           )}
         </PopoverTrigger>
         <PopoverContent
-          className={cn("w-[320px] p-0", classNames?.content)}
+          className={cn(
+            "w-[min(320px,calc(100vw-1rem))] p-0",
+            classNames?.content
+          )}
           align="start"
           sideOffset={4}
         >
