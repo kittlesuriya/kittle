@@ -54,7 +54,12 @@ function renderTable(
   exports?: { csv: { label: string; handler: () => void } },
   operations?: OperationsConfig<{ id: string; name: string }>,
   customColumns?: ColumnGroup<{ id: string; name: string }>[],
-  filterComponent?: ComponentType<DataTableFilterContext>
+  filterComponent?: ComponentType<DataTableFilterContext>,
+  columnReorder?: boolean | {
+    enabled?: boolean
+    handleBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never"
+  },
+  toolbarLabelBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never"
 ) {
   host ??= document.createElement("div")
   document.body.append(host)
@@ -86,6 +91,8 @@ function renderTable(
           classNames={classNames}
           exports={exports}
           operations={operations}
+          columnReorder={columnReorder}
+          toolbarLabelBreakpoint={toolbarLabelBreakpoint}
           filterConfig={{
             component: filterComponent,
             schema: z.object({
@@ -388,5 +395,96 @@ describe("DataTable custom filter integration", () => {
       container.querySelector('[data-testid="custom-filter-value"]')
         ?.textContent
     ).toBe("")
+  })
+
+  it.each([
+    ["always", "inline-flex"],
+    ["sm", "hidden sm:inline-flex"],
+    ["md", "hidden md:inline-flex"],
+    ["lg", "hidden lg:inline-flex"],
+    ["xl", "hidden xl:inline-flex"],
+    ["never", "hidden"],
+  ] as const)("shows the reorder grip at the %s breakpoint", (handleBreakpoint, expected) => {
+    const container = renderTable(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { handleBreakpoint }
+    )
+    const handle = container.querySelector('button[aria-label^="Reorder "]')
+    expect(handle).not.toBeNull()
+    expect(handle?.className).toContain(expected)
+  })
+
+  it("removes the reorder grip when column reordering is disabled", () => {
+    const container = renderTable(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false
+    )
+    expect(
+      container.querySelector('button[aria-label^="Reorder "]')
+    ).toBeNull()
+  })
+
+  it("merges headerReorderHandle styling with the breakpoint class", () => {
+    const container = renderTable(
+      { headerReorderHandle: "custom-reorder-handle" },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { handleBreakpoint: "lg" }
+    )
+    const handle = container.querySelector('button[aria-label^="Reorder "]')
+    expect(handle?.className).toContain("hidden lg:inline-flex")
+    expect(handle?.className).toContain("custom-reorder-handle")
+  })
+
+  it.each([
+    ["always", "inline", "w-auto"],
+    ["sm", "hidden sm:inline", "sm:w-auto"],
+    ["md", "hidden md:inline", "md:w-auto"],
+    ["lg", "hidden lg:inline", "lg:w-auto"],
+    ["xl", "hidden xl:inline", "xl:w-auto"],
+    ["never", "hidden", "size-9"],
+  ] as const)("toggles toolbar labels at the %s breakpoint", (toolbarLabelBreakpoint, labelClass, buttonClass) => {
+    const container = renderTable(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      toolbarLabelBreakpoint
+    )
+    const refresh = container.querySelector('button[aria-label="Refresh"]')
+    const label = Array.from(refresh?.querySelectorAll("span") ?? []).find(
+      (span) => span.textContent === "Refresh"
+    )
+    expect(refresh?.className).toContain(buttonClass)
+    expect(label?.className).toContain(labelClass)
+  })
+
+  it("keeps Add in a separate action slot with a wrapping gap", () => {
+    const container = renderTable(
+      undefined,
+      undefined,
+      { add: { label: "Add", handler: () => {} } }
+    )
+    const toolbar = container.querySelector('[data-slot="table-toolbar"]')
+    const group = container.querySelector('[data-slot="table-toolbar-actions"]')
+    const add = container.querySelector('button[aria-label="Add"]')
+    expect(toolbar?.className).toContain("flex-wrap")
+    expect(toolbar?.className).toContain("gap-y-2")
+    expect(group?.className).toContain("shrink-0")
+    expect(group?.querySelector('button[aria-label="Refresh"]')).not.toBeNull()
+    expect(add).not.toBeNull()
+    expect(group?.contains(add)).toBe(false)
   })
 })

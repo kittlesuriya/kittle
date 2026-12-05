@@ -21,12 +21,31 @@ import { useTranslation } from "react-i18next"
 import type { RowData } from "@tanstack/react-table"
 import type { TableToolbarProps, ColumnMeta } from "../../../core/table/types"
 import type { ReactNode } from "react"
+import type { ResponsiveBreakpoint } from "../../../core/table/types"
 import { formatHotkey } from "../../../core/menu/hotKeys"
 import { hotkeyClasses } from "../../../core/menu/constants"
 import { cn } from "../../../core/cn"
 
 interface ExtendedColumnMeta extends ColumnMeta {
   label?: string
+}
+
+const TOOLBAR_BUTTON_CLASSES: Record<ResponsiveBreakpoint, string> = {
+  always: "h-9 w-auto px-3",
+  sm: "size-9 p-0 sm:h-9 sm:w-auto sm:px-3",
+  md: "size-9 p-0 md:h-9 md:w-auto md:px-3",
+  lg: "size-9 p-0 lg:h-9 lg:w-auto lg:px-3",
+  xl: "size-9 p-0 xl:h-9 xl:w-auto xl:px-3",
+  never: "size-9 p-0",
+}
+
+const TOOLBAR_LABEL_CLASSES: Record<ResponsiveBreakpoint, string> = {
+  always: "inline",
+  sm: "hidden sm:inline",
+  md: "hidden md:inline",
+  lg: "hidden lg:inline",
+  xl: "hidden xl:inline",
+  never: "hidden",
 }
 
 function getExportIcon(key: string, customIcon?: ReactNode) {
@@ -55,22 +74,27 @@ export function TableToolbar<TData extends RowData>({
   onExport,
   isExporting,
   translationNamespace,
+  labelBreakpoint = "sm",
   classNames,
 }: TableToolbarProps<TData>): React.ReactElement {
   const { t } = useTranslation()
   const hasExports = exports && Object.keys(exports).length > 0
+  const buttonClass = TOOLBAR_BUTTON_CLASSES[labelBreakpoint]
+  const labelClass = TOOLBAR_LABEL_CLASSES[labelBreakpoint]
 
   return (
     <div
+      data-slot="table-toolbar"
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between gap-2 w-full sm:w-auto sm:flex-nowrap sm:justify-end",
+        "flex min-w-0 max-w-full flex-wrap items-center justify-between gap-x-2 gap-y-2 w-full sm:w-auto",
         classNames?.toolbar
       )}
     >
       {/* Utilities Group (Columns, Export, Refresh) */}
       <div
+        data-slot="table-toolbar-actions"
         className={cn(
-          "flex min-w-0 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2",
+          "flex min-w-0 shrink-0 flex-wrap items-center gap-1.5",
           classNames?.toolbarButtons
         )}
       >
@@ -82,7 +106,8 @@ export function TableToolbar<TData extends RowData>({
                 <Button
                   variant="outline"
                   className={cn(
-                    "size-9 p-0 sm:h-9 sm:w-auto sm:px-3 gap-1.5 cursor-pointer",
+                    buttonClass,
+                    "gap-1.5 cursor-pointer",
                     classNames?.columnMenuButton
                   )}
                   title={t("common.columns", { defaultValue: "Columns" })}
@@ -90,10 +115,10 @@ export function TableToolbar<TData extends RowData>({
               }
             >
               <Settings size={15} />
-              <span className="hidden sm:inline">
+              <span className={labelClass}>
                 {t("common.columns", { defaultValue: "Columns" })}
               </span>
-              <ChevronDown size={14} className="hidden sm:inline opacity-70" />
+              <ChevronDown size={14} className={cn(labelClass, "opacity-70")} />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent
@@ -166,7 +191,8 @@ export function TableToolbar<TData extends RowData>({
                 <Button
                   variant="outline"
                   className={cn(
-                    "size-9 p-0 sm:h-9 sm:w-auto sm:px-3 gap-1.5 cursor-pointer",
+                    buttonClass,
+                    "gap-1.5 cursor-pointer",
                     classNames?.exportButton
                   )}
                   title={t("common.export", { defaultValue: "Export" })}
@@ -178,10 +204,10 @@ export function TableToolbar<TData extends RowData>({
               ) : (
                 <Download size={15} />
               )}
-              <span className="hidden sm:inline">
+              <span className={labelClass}>
                 {t("common.export", { defaultValue: "Export" })}
               </span>
-              <ChevronDown size={14} className="hidden sm:inline opacity-70" />
+              <ChevronDown size={14} className={cn(labelClass, "opacity-70")} />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent
@@ -214,14 +240,15 @@ export function TableToolbar<TData extends RowData>({
           variant="outline"
           onClick={onRefresh}
           className={cn(
-            "size-9 p-0 sm:h-9 sm:w-auto sm:px-3 gap-1.5 cursor-pointer",
+            buttonClass,
+            "gap-1.5 cursor-pointer",
             classNames?.refreshButton
           )}
           title={t("common.refresh", { defaultValue: "Refresh" })}
           aria-label={t("common.refresh", { defaultValue: "Refresh" })}
         >
           <RefreshCw size={15} />
-          <span className="hidden sm:inline">
+          <span className={labelClass}>
             {t("common.refresh", { defaultValue: "Refresh" })}
           </span>
         </Button>
@@ -233,20 +260,21 @@ export function TableToolbar<TData extends RowData>({
           type="button"
           onClick={onAdd}
           className={cn(
-            "cursor-pointer size-9 shrink-0 p-0 sm:h-9 sm:w-auto sm:px-3 gap-1.5",
+            buttonClass,
+            "shrink-0 gap-1.5 cursor-pointer",
             classNames?.addButton
           )}
           title={`${addButtonText} (${formatHotkey("alt+n")})`}
           aria-label={addButtonText}
         >
           <Plus size={16} />
-          <span className="hidden whitespace-nowrap sm:inline">
+          <span className={cn(labelClass, "whitespace-nowrap")}>
             {typeof addButtonText === "string"
               ? addButtonText.replace(/^\+\s*/, "")
               : addButtonText}
           </span>
           <kbd
-            className={`${hotkeyClasses} hidden sm:inline`}
+            className={cn(hotkeyClasses, labelClass)}
             aria-hidden="true"
           >
             {formatHotkey("alt+n")}

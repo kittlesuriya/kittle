@@ -35,6 +35,7 @@ import { toSentenceCase } from "../../core/table/toSentenceCase"
 import { useTableUrlState } from "./hooks/useTableUrlState"
 import { useTableQueryState } from "../../core/table/useTableQueryState"
 import { useColumnReorder } from "../../core/table/useColumnReorder"
+import { getColumnReorderHandleClass } from "../../core/table/columnReorderHandle"
 import { useOperationHandler } from "./hooks/useOperationHandler"
 import { useValidatedOperations } from "../../core/table/useValidatedOperations"
 import { useOperationPermissions } from "./hooks/useOperationPermissions"
@@ -97,6 +98,8 @@ export function DataTable<TData extends RowWithId>({
       loads every filtered same-day row and must paginate them in the browser). */
   manualPagination = true,
   dontShowColumnSelect = false,
+  columnReorder = true,
+  toolbarLabelBreakpoint = "sm",
   actionHeader,
   filterConfig,
   validationMode = "strict",
@@ -109,6 +112,18 @@ export function DataTable<TData extends RowWithId>({
   partClassNames,
 }: DataTableProps<TData>): React.ReactElement {
   const { t } = useTranslation()
+  const reorderOptions =
+    typeof columnReorder === "boolean"
+      ? { enabled: columnReorder, handleBreakpoint: "sm" as const }
+      : {
+          enabled: columnReorder.enabled ?? true,
+          handleBreakpoint: columnReorder.handleBreakpoint ?? "sm",
+        }
+  const reorderEnabled = reorderOptions.enabled
+  const reorderHandleClassName = cn(
+    getColumnReorderHandleClass(reorderOptions.handleBreakpoint),
+    classNames?.headerReorderHandle
+  )
   const runtime = useUiRuntime()
   const navigation = runtime.navigation
   const ability = runtime.ability ?? ALLOW_ALL_ABILITY
@@ -797,6 +812,7 @@ export function DataTable<TData extends RowWithId>({
               isExporting={isExporting}
               translationNamespace={translationNamespace}
               classNames={classNames}
+              labelBreakpoint={toolbarLabelBreakpoint}
             />
           </div>
 
@@ -812,7 +828,9 @@ export function DataTable<TData extends RowWithId>({
             >
               <TableHeader
                 table={table}
-                onColumnReorder={handleColumnReorder}
+                onColumnReorder={reorderEnabled ? handleColumnReorder : undefined}
+                allowColumnReorder={reorderEnabled}
+                reorderHandleClassName={reorderHandleClassName}
                 classNames={classNames}
               />
               {rows.length === 0 ? (

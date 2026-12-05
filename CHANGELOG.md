@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.5`
+- `kittle-ui` — `0.2.8`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -29,6 +29,32 @@ Package versions are currently maintained independently:
 ### Compatibility
 
 - Updated the `kittle-core` dependency to `^0.7.0`.
+
+## UI package `0.2.8` — 2026-12-05
+
+### Fixed
+
+- DataTable toolbar keeps Columns/Export/Refresh grouped separately from the
+  Add/Create action. The outer row wraps with vertical gap and the utility group
+  is `shrink-0`, preventing the Add button from overlapping Refresh on narrow
+  layouts.
+
+## UI package `0.2.7` — 2026-12-05
+
+### Added
+
+- `DataTable` now exposes `toolbarLabelBreakpoint` to control when Columns,
+  Export, Refresh, and Add switch from icon-only to labeled buttons.
+- The default remains `sm`, preserving the previous toolbar behavior.
+
+## UI package `0.2.6` — 2026-12-04
+
+### Added
+
+- `DataTable` now accepts `columnReorder` as a boolean or an options object:
+  `{ enabled?: boolean; handleBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never" }`.
+  The default remains the previous `sm` behavior.
+- `classNames.headerReorderHandle` styles the reorder grip.
 
 ## UI package `0.2.4` — 2026-11-13
 

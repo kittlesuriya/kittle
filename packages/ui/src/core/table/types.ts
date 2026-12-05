@@ -198,6 +198,7 @@ export interface DataTableClassNames {
   header?: string
   headerRow?: string
   headerCell?: string
+  headerReorderHandle?: string
   body?: string
   row?: string
   cell?: string
@@ -450,9 +451,38 @@ export interface RowWithId {
 /** Which side of the target column a dragged column should land on. */
 export type ColumnDropPosition = "before" | "after"
 
+/** Shared responsive breakpoint vocabulary for table controls. */
+export type ResponsiveBreakpoint =
+  | "always"
+  | "sm"
+  | "md"
+  | "lg"
+  | "xl"
+  | "never"
+
+/** Breakpoint at which the column-reorder grip is shown. */
+export type ColumnReorderHandleBreakpoint = ResponsiveBreakpoint
+
+export interface ColumnReorderOptions {
+  /** Defaults to true. When false the grip and drag handling are disabled. */
+  enabled?: boolean
+  /**
+   * Defaults to "sm" (visible from 640px). Use "lg" for desktop-only grips or
+   * "never" to hide them while leaving column visibility controls intact.
+   */
+  handleBreakpoint?: ColumnReorderHandleBreakpoint
+}
+
 export interface TableHeaderProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData>
-  classNames?: Pick<DataTableClassNames, "header" | "headerRow" | "headerCell">
+  classNames?: Pick<
+    DataTableClassNames,
+    "header" | "headerRow" | "headerCell" | "headerReorderHandle"
+  >
+  /** When false, the reorder grip is not rendered. Defaults to true. */
+  allowColumnReorder?: boolean
+  /** Visibility/styling classes for the reorder grip. */
+  reorderHandleClassName?: string
   onColumnReorder?: (
     sourceId: string,
     targetId: string,
@@ -495,6 +525,8 @@ export interface TableToolbarProps<TData extends RowData> {
   onExport?: (exportType: string) => Promise<void>
   isExporting?: string | null
   translationNamespace?: string
+  /** Breakpoint at which toolbar button labels appear. Defaults to "sm". */
+  labelBreakpoint?: ResponsiveBreakpoint
   classNames?: Pick<
     DataTableClassNames,
     | "toolbar"
@@ -632,6 +664,20 @@ export interface DataTableProps<TData extends RowWithId> {
    */
   manualPagination?: boolean
   dontShowColumnSelect?: boolean
+  /**
+   * Column drag-reordering controls.
+   *
+   * - `true` (default): grips visible from `sm`, reordering enabled.
+   * - `false`: hides the grips and disables drag handling.
+   * - object: choose `enabled` and the `handleBreakpoint` at which grips show.
+   */
+  columnReorder?: boolean | ColumnReorderOptions
+  /**
+   * Breakpoint at which toolbar button labels appear. Defaults to "sm"
+   * (labels visible from 640px). Use "lg" to collapse Columns/Refresh/Add to
+   * icon-only controls until desktop.
+   */
+  toolbarLabelBreakpoint?: ResponsiveBreakpoint
   actionHeader?: string
 
   /**
