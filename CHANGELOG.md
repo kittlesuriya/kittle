@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.10`
+- `kittle-ui` — `0.2.11`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -29,6 +29,34 @@ Package versions are currently maintained independently:
 ### Compatibility
 
 - Updated the `kittle-core` dependency to `^0.7.0`.
+
+## UI package `0.2.11` — 2026-12-12
+
+### Fixed
+
+- Toned cards no longer let a decorative page backdrop show through. `Card`
+  keeps its opaque `bg-card` surface and paints the tint on an internal
+  `absolute inset-0 -z-10` overlay (`pointer-events-none`, `aria-hidden`), so
+  the wash composites over the card and stays below content. This works
+  regardless of the app token's alpha, and light/dark appearance is unchanged.
+- `StatCard` hover no longer swaps `bg-card` for a translucent accent
+  background; it raises a shadow instead, so hovering cannot re-introduce the
+  backdrop bleed.
+
+### Added
+
+- `Card` accepts an optional `tone` prop
+  (`default | success | warning | danger | info | accent | muted`) that renders
+  the shared overlay.
+- `cardVariantTone` gains `overlay` and keeps `card` opaque. Migration:
+  `cn("bg-card", cardVariantTone[v].card)` from app code still yields an opaque
+  card but no tint — switch `SettingsCard` (tenant and platform
+  `settingsComponents.tsx`) to `<Card tone={v}>` after upgrading.
+- `SchemaForm` accepts `submitIcon`, `cancelIcon`, and `resetIcon` (defaults:
+  check, X, rotate-counter-clockwise). `undefined` keeps the default, `null`
+  hides the icon, and a node overrides it. Icons are decorative
+  (`aria-hidden`), so button names stay the label text; the ALT+ENTER hint and
+  submitting state are preserved.
 
 ## UI package `0.2.10` — 2026-12-12
 

@@ -18,8 +18,20 @@ export type CardVariant =
  * and the StatCard trend pill — which is how copies drifted. One lookup now.
  */
 export interface CardVariantTone {
-  /** Pale tint wash for the card surface. Empty = untinted. */
+  /**
+   * Opaque card surface. Always a `bg-*` class that paints over the page, so
+   * appending it to a `Card` can never make the card see-through.
+   */
   card: string
+  /**
+   * Translucent tint painted on an internal overlay above {@link card} and
+   * below the card's content. Empty = untinted.
+   *
+   * This is deliberately separate from `card`: Tailwind treats `bg-card` and
+   * `bg-success-bg/50` as one utility group, so putting the tint on the card
+   * itself made the opaque base disappear and the page backdrop show through.
+   */
+  overlay: string
   /** Background for an icon chip rendered on the card. */
   iconBg: string
   /** Foreground for that icon chip. */
@@ -31,42 +43,49 @@ export interface CardVariantTone {
 export const cardVariantTone: Record<CardVariant, CardVariantTone> = {
   default: {
     card: "",
+    overlay: "",
     iconBg: "bg-muted",
     iconText: "text-muted-foreground",
     value: "",
   },
   success: {
-    card: "bg-success-bg/50",
+    card: "bg-card",
+    overlay: "bg-success-bg/50",
     iconBg: "bg-success-bg",
     iconText: "text-success",
     value: "text-success",
   },
   warning: {
-    card: "bg-warning-bg/50",
+    card: "bg-card",
+    overlay: "bg-warning-bg/50",
     iconBg: "bg-warning-bg",
     iconText: "text-warning",
     value: "text-warning",
   },
   danger: {
-    card: "bg-destructive/5",
+    card: "bg-card",
+    overlay: "bg-destructive/5",
     iconBg: "bg-destructive/10",
     iconText: "text-destructive",
     value: "text-destructive",
   },
   info: {
-    card: "bg-info-bg/50",
+    card: "bg-card",
+    overlay: "bg-info-bg/50",
     iconBg: "bg-info-bg",
     iconText: "text-info",
     value: "text-info",
   },
   accent: {
-    card: "bg-primary/5",
+    card: "bg-card",
+    overlay: "bg-primary/5",
     iconBg: "bg-primary/10",
     iconText: "text-primary",
     value: "text-primary",
   },
   muted: {
     card: "",
+    overlay: "",
     iconBg: "bg-muted",
     iconText: "text-muted-foreground",
     value: "text-muted-foreground",

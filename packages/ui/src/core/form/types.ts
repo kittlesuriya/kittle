@@ -576,6 +576,15 @@ export interface SchemaFormProps<T extends z.ZodTypeAny = z.ZodTypeAny> {
   onSubmit?: (data: z.infer<T>) => void | Promise<void>
   /** Submit button label */
   submitLabel?: string
+  /**
+   * Icon rendered before the submit label. Defaults to a check mark.
+   * Pass `null` to render a text-only button; pass a node to override.
+   */
+  submitIcon?: ReactNode
+  /** Icon before Cancel (default X). `null` hides it. */
+  cancelIcon?: ReactNode
+  /** Icon before Reset (default RotateCcw). `null` hides it. */
+  resetIcon?: ReactNode
   /** Custom className for form */
   className?: string
   /** Overrides classes on generated form structure; custom slots/actions remain caller-owned. */

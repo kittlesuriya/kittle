@@ -21,7 +21,7 @@ import {
 } from "../ui/collapsible"
 import { EmptyState } from "../feedback/EmptyState"
 import { InlineError } from "../feedback/InlineError"
-import { ChevronDown } from "lucide-react"
+import { Check, ChevronDown, RotateCcw, X } from "lucide-react"
 import { cn } from "../../core/cn"
 
 import { useTranslation } from "react-i18next"
@@ -279,6 +279,9 @@ export function SchemaForm<T extends z.ZodTypeAny>({
   schema,
   onSubmit,
   submitLabel = "Submit",
+  submitIcon,
+  cancelIcon,
+  resetIcon,
   className,
   defaultValues: initialValues,
   formKey,
@@ -303,6 +306,11 @@ export function SchemaForm<T extends z.ZodTypeAny>({
 }: SchemaFormProps<T>): React.ReactElement {
   const { t } = useTranslation()
   const runtime = useUiRuntime()
+  // `undefined` -> default icon, `null` -> text only, node -> custom. Same
+  // override contract as the DataTable confirmation footer.
+  const resolvedSubmitIcon = submitIcon === undefined ? <Check /> : submitIcon
+  const resolvedCancelIcon = cancelIcon === undefined ? <X /> : cancelIcon
+  const resolvedResetIcon = resetIcon === undefined ? <RotateCcw /> : resetIcon
   // Per-instance id namespace: input ids are `${prefix}-${fieldName}` so two
   // mounted forms sharing field names (inline section forms, sheet over page)
   // cannot emit duplicate ids. Labels use the same helper to stay associated.
@@ -942,6 +950,9 @@ export function SchemaForm<T extends z.ZodTypeAny>({
                     disabled={Boolean(isSubmitting) || isFormDisabled}
                     className={cn("w-full sm:w-auto", classNames?.cancelButton)}
                   >
+                    {resolvedCancelIcon != null && (
+                      <span aria-hidden="true">{resolvedCancelIcon}</span>
+                    )}
                     {t("common.cancel", { defaultValue: "Cancel" })}
                   </Button>
                 )}
@@ -956,6 +967,9 @@ export function SchemaForm<T extends z.ZodTypeAny>({
                     disabled={Boolean(isSubmitting) || isFormDisabled}
                     className={cn("w-full sm:w-auto", classNames?.resetButton)}
                   >
+                    {resolvedResetIcon != null && (
+                      <span aria-hidden="true">{resolvedResetIcon}</span>
+                    )}
                     {t("common.reset", { defaultValue: "Reset" })}
                   </Button>
                 )}
@@ -965,6 +979,9 @@ export function SchemaForm<T extends z.ZodTypeAny>({
                   className={cn("w-full sm:w-auto", classNames?.submitButton)}
                   title={`${submitLabel} (${formatHotkey("alt+enter")})`}
                 >
+                  {resolvedSubmitIcon != null && (
+                    <span aria-hidden="true">{resolvedSubmitIcon}</span>
+                  )}
                   {isSubmitting ? (
                     t("common.submitting", { defaultValue: "Submitting…" })
                   ) : (

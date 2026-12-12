@@ -1,22 +1,49 @@
 import * as React from "react"
 
 import { cn } from "../../core/cn"
+import { cardVariantTone, type CardVariant } from "./cardVariant"
 
 function Card({
   className,
   size = "default",
+  tone,
+  children,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm"
+  /**
+   * Optional tone wash. It paints on an internal overlay above the card's own
+   * opaque background, so a decorative page backdrop never shows through —
+   * unlike passing a translucent `bg-*` class, which replaces `bg-card`.
+   */
+  tone?: CardVariant
+}) {
+  const overlay = tone ? cardVariantTone[tone].overlay : ""
+
   return (
     <div
       data-slot="card"
       data-size={size}
+      data-tone={tone}
       className={cn(
         "ring-foreground/10 bg-card text-card-foreground gap-6 overflow-hidden rounded-xl py-6 text-sm shadow-xs ring-1 has-[>img:first-child]:pt-0 data-[size=sm]:gap-4 data-[size=sm]:py-4 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl group/card flex flex-col",
+        overlay && "relative isolate",
         className
       )}
       {...props}
-    />
+    >
+      {overlay && (
+        <span
+          aria-hidden="true"
+          data-slot="card-tone-overlay"
+          className={cn(
+            "pointer-events-none absolute inset-0 -z-10",
+            overlay
+          )}
+        />
+      )}
+      {children}
+    </div>
   )
 }
 

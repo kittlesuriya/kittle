@@ -55,9 +55,12 @@ export function StatCard({
   return (
     <Card
       size={size === "md" ? "default" : "sm"}
+      tone={variant}
       className={cn(
-        "transition-colors hover:bg-accent/5 ring-0 border-0 shadow-md",
-        cardVariantTone[variant].card,
+        // `shadow-md` + `ring-0` keep the stat-card weight; the hover cue is a
+        // shadow, not `bg-accent/5` — a translucent background would replace
+        // `bg-card` and let the page backdrop through on hover.
+        "transition-shadow hover:shadow-lg ring-0 border-0 shadow-md",
         className
       )}
     >
