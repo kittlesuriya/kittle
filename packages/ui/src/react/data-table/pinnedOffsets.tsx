@@ -22,18 +22,28 @@ export const PinnedOffsetsContext = createContext<PinnedCells>(EMPTY_CELLS)
 
 // Paint the same section tint over an opaque base. The inset layer is below
 // content and cannot show the cells sliding underneath.
+// Paint the divider above that tint so it stays visible on dark headers too.
+const PINNED_EDGE =
+  "after:pointer-events-none after:absolute after:inset-0 after:z-10 after:content-[''] after:[box-shadow:var(--kittle-pinned-edge-shadow,none)]"
+
 export const PINNED_HEADER_SURFACE =
-  "bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-secondary/10 dark:before:bg-muted"
+  `bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-secondary/10 dark:before:bg-muted ${PINNED_EDGE}`
 export const PINNED_FOOTER_SURFACE =
-  "bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-muted/50"
+  `bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-muted/50 ${PINNED_EDGE}`
 export const PINNED_BODY_SURFACE =
-  "bg-card before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:content-[''] before:transition-colors before:duration-150 group-hover:before:bg-accent/50"
+  `bg-card before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:content-[''] before:transition-colors before:duration-150 group-hover:before:bg-accent/50 ${PINNED_EDGE}`
+
+type PinnedCellStyle = CSSProperties & {
+  "--kittle-pinned-edge-shadow"?: string
+}
 
 export function pinnedCellStyle(
   cell: PinnedCell | undefined,
   zIndex: number
-): CSSProperties | undefined {
+): PinnedCellStyle | undefined {
   if (!cell) return undefined
+  const direction = cell.side === "left" ? "-" : ""
+  const ink = "var(--color-foreground, currentColor)"
   return {
     position: "sticky",
     // Scroll pins move left with the content until they reach their target.
@@ -41,8 +51,8 @@ export function pinnedCellStyle(
     // so CSS can hold it there after the natural column moves farther left.
     [cell.fixed && cell.side === "right" ? "right" : "left"]: cell.offset,
     zIndex,
-    boxShadow: cell.boundary
-      ? `${cell.side === "left" ? "" : "-"}8px 0 8px -8px rgb(0 0 0 / 0.45)`
+    "--kittle-pinned-edge-shadow": cell.boundary
+      ? `inset ${direction}1px 0 color-mix(in oklab, ${ink} 24%, transparent), inset ${direction}7px 0 8px -7px color-mix(in oklab, ${ink} 32%, transparent)`
       : undefined,
   }
 }

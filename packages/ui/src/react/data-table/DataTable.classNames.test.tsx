@@ -312,6 +312,9 @@ describe("DataTable styling integration", () => {
 })
 
 describe("DataTable responsive defaults", () => {
+  const edgeShadow = (cell: HTMLTableCellElement) =>
+    cell.style.getPropertyValue("--kittle-pinned-edge-shadow")
+
   it("collapses the add-button label below sm while keeping its accessible name", () => {
     const container = renderTable(undefined, undefined, {
       add: { label: "Add Coupon", handler: () => {} },
@@ -442,9 +445,10 @@ describe("DataTable responsive defaults", () => {
       expect(first.style.left).toBe("0px")
       expect(second.style.left).toBe("120px")
       expect(secondBody.style.left).toBe("120px")
-      expect(first.style.boxShadow).toBe("")
-      expect(second.style.boxShadow).toMatch(/^8px /)
-      expect(secondBody.style.boxShadow).toMatch(/^8px /)
+      expect(edgeShadow(first)).toBe("")
+      for (const cell of [second, secondBody]) {
+        expect(edgeShadow(cell)).toMatch(/^inset -1px /)
+      }
       // Measured offsets never fabricate a width.
       expect(second.style.width).toBe("")
     } finally {
@@ -546,19 +550,19 @@ describe("DataTable responsive defaults", () => {
 
       expect(left.style.position).toBe("")
       expect(right.style.position).toBe("")
-      expect(actions.style.boxShadow).toMatch(/^-8px /)
+      expect(edgeShadow(actions)).toMatch(/^inset 1px /)
       scrollTo(110)
       expect(left.style.left).toBe("0px")
-      expect(left.style.boxShadow).toMatch(/^8px /)
+      expect(edgeShadow(left)).toMatch(/^inset -1px /)
       expect(right.style.position).toBe("")
       scrollTo(155)
       expect(right.style.left).toBe("150px")
-      expect(right.style.boxShadow).toMatch(/^-8px /)
-      expect(actions.style.boxShadow).toBe("")
+      expect(edgeShadow(right)).toMatch(/^inset 1px /)
+      expect(edgeShadow(actions)).toBe("")
       scrollTo(0)
       expect(left.style.position).toBe("")
       expect(right.style.position).toBe("")
-      expect(actions.style.boxShadow).toMatch(/^-8px /)
+      expect(edgeShadow(actions)).toMatch(/^inset 1px /)
     } finally {
       rect.mockRestore()
       clientWidth.mockRestore()
@@ -581,7 +585,7 @@ describe("DataTable responsive defaults", () => {
     expect(footerCell.style.position).toBe("sticky")
     expect(footerCell.classList.contains("bg-card")).toBe(true)
     expect(footerCell.classList.contains("before:bg-muted/50")).toBe(true)
-    expect(footerCell.style.boxShadow).toMatch(/^8px /)
+    expect(edgeShadow(footerCell)).toMatch(/^inset -1px /)
     expect(footerCell.style.background).toBe("")
   })
 
@@ -595,6 +599,10 @@ describe("DataTable responsive defaults", () => {
     expect(actionsHeader.style.right).toBe("0px")
     expect(actionsHeader.style.width).toBe("50px")
     expect(actionsHeader.classList.contains("bg-card")).toBe(true)
+    expect(actionsHeader.className).toContain(
+      "after:[box-shadow:var(--kittle-pinned-edge-shadow,none)]"
+    )
+    expect(edgeShadow(actionsHeader)).toMatch(/^inset 1px /)
 
     container = renderTable(
       undefined,
