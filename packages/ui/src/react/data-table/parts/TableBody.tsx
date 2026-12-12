@@ -1,9 +1,14 @@
 "use no memo"
 
 import { flexRender, type RowData } from "@tanstack/react-table"
+import { useContext } from "react"
 import type { TableBodyProps, ColumnMeta } from "../../../core/table/types"
 import { cn } from "../../../core/cn"
-import { PINNED_BODY_SURFACE, usePinnedOffsets } from "../pinnedOffsets"
+import {
+  PINNED_BODY_SURFACE,
+  PinnedOffsetsContext,
+  pinnedCellStyle,
+} from "../pinnedOffsets"
 
 /**
  * TableBody component for rendering table rows
@@ -13,7 +18,7 @@ export function TableBody<TData extends RowData>({
   classNames,
 }: TableBodyProps<TData>): React.ReactElement {
   const rows = table.getRowModel().rows
-  const pinnedOffsets = usePinnedOffsets()
+  const pinnedOffsets = useContext(PinnedOffsetsContext)
 
   if (!rows.length) {
     return (
@@ -70,31 +75,7 @@ export function TableBody<TData extends RowData>({
                   ...(explicitMinSize && { minWidth: `${explicitMinSize}px` }),
                 }
               : undefined
-            const isPinned = cell.column.getIsPinned()
-            const offsets = pinnedOffsets
-            const pinningStyle: React.CSSProperties = isPinned
-              ? {
-                  position: "sticky",
-                  // Measured offsets: a single pinned column sits at 0 and the
-                  // cell keeps its natural width.
-                  left:
-                    isPinned === "start"
-                      ? (offsets.start[cell.column.id] ?? 0)
-                      : undefined,
-                  right:
-                    isPinned === "end"
-                      ? (offsets.end[cell.column.id] ?? 0)
-                      : undefined,
-                  zIndex: 1,
-                  boxShadow:
-                    (isPinned === "start" &&
-                      cell.column.getIsLastColumn("start")) ||
-                    (isPinned === "end" &&
-                      cell.column.getIsFirstColumn("end"))
-                      ? "0 0 8px -4px rgb(0 0 0 / 0.35)"
-                      : undefined,
-                }
-              : {}
+            const pinningStyle = pinnedCellStyle(pinnedOffsets.get(cell.column.id), 1)
             const isWrap = Boolean(
               meta?.wrap || meta?.tdClass?.includes("whitespace-")
             )
@@ -105,7 +86,7 @@ export function TableBody<TData extends RowData>({
                 style={{ ...widthStyle, ...pinningStyle }}
                 className={cn(
                   `px-3 py-1 ${isWrap ? "whitespace-normal" : "whitespace-nowrap"} text-sm text-foreground ${tdClass}`,
-                  isPinned && PINNED_BODY_SURFACE,
+                  pinningStyle && PINNED_BODY_SURFACE,
                   classNames?.cell
                 )}
               >

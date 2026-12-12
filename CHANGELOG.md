@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.12`
+- `kittle-ui` — `0.2.13`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -29,6 +29,26 @@ Package versions are currently maintained independently:
 ### Compatibility
 
 - Updated the `kittle-core` dependency to `^0.7.0`.
+
+## [Unreleased]
+
+## UI package `0.2.13` — 2026-12-12
+
+### Changed
+
+- DataTable data columns with `pin: "left"` or `pin: "right"` now stay in
+  their configured order and stick when they reach the selected edge. Use
+  `pinMode: "fixed"` to keep the previous immediate pinning behavior.
+- The generated Actions column is fixed on the right by default. Set
+  `pinActions={false}` to keep it in the scrolling columns.
+
+### Fixed
+
+- Pinned DataTable headers, including an unlabeled Actions header, use an
+  opaque surface. Each pinned group shows one shadow where it meets the
+  scrolling columns, with matching edges across the header, body, and footer.
+- Pinned cells fade in and out on hover at the same speed as the rest of the
+  row.
 
 ## UI package `0.2.12` — 2026-12-12
 
@@ -165,8 +185,6 @@ Package versions are currently maintained independently:
 
 - Sidebar toggles expose `aria-expanded`/`aria-controls`, and the page content
   is marked `inert` while the mobile drawer is open.
-
-## [Unreleased]
 
 ## UI package `0.2.3` — 2026-11-05
 

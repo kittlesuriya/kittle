@@ -139,8 +139,10 @@ export interface ColumnConfig<TData extends RowData> {
   size?: number
   /** Explicit minimum column width in px. */
   minSize?: number
-  /** Pin this column while scrolling horizontally. Unset columns scroll normally. */
+  /** Keep this column at the selected edge while horizontally scrolling. */
   pin?: "left" | "right"
+  /** Defaults to "scroll", which preserves column order until the pin reaches its edge. */
+  pinMode?: "scroll" | "fixed"
   headerClassName?: string
   cellClassName?: string
   className?: string
@@ -685,7 +687,7 @@ export interface DataTableProps<TData extends RowWithId> {
    * - object: choose `enabled` and the `handleBreakpoint` at which grips show.
    */
   columnReorder?: boolean | ColumnReorderOptions
-  /** Pin the generated row-actions column to the right. Defaults to false. */
+  /** Keep the generated row-actions column fixed at the right. Defaults to true. */
   pinActions?: boolean
   /**
    * Breakpoint at which toolbar button labels appear. Defaults to "sm"

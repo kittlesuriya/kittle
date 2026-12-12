@@ -1,6 +1,6 @@
 "use no memo"
 
-import { useState } from "react"
+import { useContext, useState } from "react"
 import {
   flexRender,
   type Header,
@@ -31,7 +31,12 @@ import type {
 } from "../../../core/table/types"
 import type { DataTableFeatures } from "../../../core/table/features"
 import { cn } from "../../../core/cn"
-import { PINNED_HEADER_SURFACE, usePinnedOffsets } from "../pinnedOffsets"
+import {
+  PINNED_HEADER_SURFACE,
+  PinnedOffsetsContext,
+  pinnedCellStyle,
+  pinnedHeader,
+} from "../pinnedOffsets"
 
 /**
  * Extended column meta type
@@ -66,6 +71,7 @@ interface HeaderCellProps<TData extends RowData> {
   isDraggingSource: boolean
   className?: string
   handleClassName?: string
+  pinningStyle?: React.CSSProperties
 }
 
 /** Left half of the target => insert before, right half => insert after. */
@@ -88,6 +94,7 @@ function HeaderCell<TData extends RowData>({
   isDraggingSource,
   className,
   handleClassName,
+  pinningStyle,
 }: HeaderCellProps<TData>) {
   const { attributes, listeners, setNodeRef, isDragging } = useSortable({
     id: header.column.id,
@@ -149,24 +156,6 @@ function HeaderCell<TData extends RowData>({
           ...(explicitMinSize && { minWidth: `${explicitMinSize}px` }),
         }
       : undefined
-  const isPinned = column.getIsPinned()
-  const offsets = usePinnedOffsets()
-  const pinningStyle: React.CSSProperties = isPinned
-    ? {
-        position: "sticky",
-        // Offsets come from measured widths, never from `column.getSize()` —
-        // pinning must not change the column's committed width.
-        left: isPinned === "start" ? (offsets.start[colId] ?? 0) : undefined,
-        right: isPinned === "end" ? (offsets.end[colId] ?? 0) : undefined,
-        zIndex: 2,
-        boxShadow:
-          (isPinned === "start" && column.getIsLastColumn("start")) ||
-          (isPinned === "end" && column.getIsFirstColumn("end"))
-            ? "0 0 8px -4px rgb(0 0 0 / 0.35)"
-            : undefined,
-      }
-    : {}
-
   const dragging = isDragging || isDraggingSource
 
   return (
@@ -174,12 +163,13 @@ function HeaderCell<TData extends RowData>({
       ref={setNodeRef}
       colSpan={header.colSpan}
       data-column-id={colId}
+      data-pinning-leaf={header.subHeaders.length === 0 ? "" : undefined}
       style={{ ...widthStyle, ...pinningStyle }}
       className={cn(
         `relative px-3 py-3.5 text-xs font-semibold uppercase tracking-wide text-table-heading whitespace-nowrap ${thClass} ${
           dragging ? "opacity-60" : ""
         }`,
-        isPinned && PINNED_HEADER_SURFACE,
+        pinningStyle && PINNED_HEADER_SURFACE,
         className
       )}
     >
@@ -259,6 +249,7 @@ export function TableHeader<TData extends RowData>({
   reorderHandleClassName,
   classNames,
 }: TableHeaderProps<TData>): React.ReactElement {
+  const pinnedOffsets = useContext(PinnedOffsetsContext)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTargetState>({
     id: null,
@@ -377,12 +368,29 @@ export function TableHeader<TData extends RowData>({
               <SortableContext items={sortableIds}>
                 {headerGroup.headers.map(
                   (header: Header<DataTableFeatures, TData, unknown>) => {
+                    const isLeaf = header.subHeaders.length === 0
+                    const pin = isLeaf
+                      ? pinnedOffsets.get(header.column.id)
+                      : pinnedHeader(
+                          pinnedOffsets,
+                          header.getLeafHeaders()
+                            .filter((leaf) => leaf.subHeaders.length === 0)
+                            .map((leaf) => leaf.column.id)
+                        )
+                    const pinningStyle = pinnedCellStyle(pin, 2)
                     if (header.isPlaceholder) {
                       return (
                         <th
                           key={header.id}
                           colSpan={header.colSpan}
-                          className={cn("px-3 py-3", classNames?.headerCell)}
+                          data-column-id={isLeaf ? header.column.id : undefined}
+                          data-pinning-leaf={isLeaf ? "" : undefined}
+                          style={pinningStyle}
+                          className={cn(
+                            "px-3 py-3",
+                            pinningStyle && PINNED_HEADER_SURFACE,
+                            classNames?.headerCell
+                          )}
                         />
                       )
                     }
@@ -408,6 +416,7 @@ export function TableHeader<TData extends RowData>({
                         dropSide={dropTarget.side}
                         isDraggingSource={activeId === header.column.id}
                         className={classNames?.headerCell}
+                        pinningStyle={pinningStyle}
                         handleClassName={
                           reorderHandleClassName ??
                           classNames?.headerReorderHandle

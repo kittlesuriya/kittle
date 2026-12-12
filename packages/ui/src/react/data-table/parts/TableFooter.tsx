@@ -1,11 +1,16 @@
 "use no memo"
 
 import type { ReactTable, Row, RowData } from "@tanstack/react-table"
+import { useContext } from "react"
 import type { DataTableFeatures } from "../../../core/table/features"
 import type { ColumnMeta } from "../../../core/table/types"
 import type { DataTableClassNames } from "../../../core/table/types"
 import { cn } from "../../../core/cn"
-import { PINNED_FOOTER_SURFACE, usePinnedOffsets } from "../pinnedOffsets"
+import {
+  PINNED_FOOTER_SURFACE,
+  PinnedOffsetsContext,
+  pinnedCellStyle,
+} from "../pinnedOffsets"
 
 interface TableFooterProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData>
@@ -34,10 +39,10 @@ export function TableFooter<TData extends RowData>({
      Page 2 = 7 rows). When server-paginated (manualPagination === true), this
      sums the current server page rows. */
   const rows = table.getRowModel().rows
-  const pinnedOffsets = usePinnedOffsets()
-  if (!rows.length) return null
-
-  const visibleCols = table.getAllLeafColumns().filter((c) => c.getIsVisible())
+  const pinnedOffsets = useContext(PinnedOffsetsContext)
+  const firstRow = rows[0]
+  if (!firstRow) return null
+  const visibleCols = firstRow.getVisibleCells().map((cell) => cell.column)
 
   const hasAggregate = visibleCols.some((col) => {
     const meta = col.columnDef.meta as ColumnMeta | undefined
@@ -48,7 +53,7 @@ export function TableFooter<TData extends RowData>({
   return (
     <tfoot className={cn("bg-muted/50 font-medium", classNames?.footer)}>
       <tr className="border-t-2 border-border">
-        {visibleCols.map((col) => {
+        {visibleCols.map((col, cellIndex) => {
           const meta = col.columnDef.meta as ColumnMeta | undefined
           const align =
             meta?.align === "right"
@@ -69,26 +74,11 @@ export function TableFooter<TData extends RowData>({
                   ...(explicitMinSize && { minWidth: `${explicitMinSize}px` }),
                 }
               : undefined
-          const isPinned = col.getIsPinned()
-          const pinningStyle: React.CSSProperties = isPinned
-            ? {
-                position: "sticky",
-                left:
-                  isPinned === "start"
-                    ? (pinnedOffsets.start[col.id] ?? 0)
-                    : undefined,
-                right:
-                  isPinned === "end"
-                    ? (pinnedOffsets.end[col.id] ?? 0)
-                    : undefined,
-                zIndex: 1,
-              }
-            : {}
+          const pinningStyle = pinnedCellStyle(pinnedOffsets.get(col.id), 1)
           const aggregate = meta?.aggregate
 
           let content: React.ReactNode = null
 
-          const cellIndex = visibleCols.indexOf(col)
           if (cellIndex === 0) {
             content = "Total"
           } else if (aggregate != null) {
@@ -114,7 +104,7 @@ export function TableFooter<TData extends RowData>({
               style={{ ...widthStyle, ...pinningStyle }}
               className={cn(
                 `px-3 py-3 whitespace-nowrap text-sm font-semibold ${tdClass}`,
-                isPinned && PINNED_FOOTER_SURFACE,
+                pinningStyle && PINNED_FOOTER_SURFACE,
                 classNames?.footerCell
               )}
             >

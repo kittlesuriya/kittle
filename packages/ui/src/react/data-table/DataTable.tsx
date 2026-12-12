@@ -45,6 +45,7 @@ import { toDisplayString } from "../../core/format/toDisplayString"
 import {
   PinnedOffsetsContext,
   usePinnedColumnOffsets,
+  type ColumnPin,
 } from "./pinnedOffsets"
 import { useTranslation } from "react-i18next"
 import type { ValidationResult } from "../../core/table/validateOperation"
@@ -103,7 +104,7 @@ export function DataTable<TData extends RowWithId>({
   manualPagination = true,
   dontShowColumnSelect = false,
   columnReorder = true,
-  pinActions = false,
+  pinActions = true,
   toolbarLabelBreakpoint = "sm",
   actionHeader,
   filterConfig,
@@ -196,6 +197,7 @@ export function DataTable<TData extends RowWithId>({
             meta: {
               ...(col.meta ?? {}),
               pin: col.pin ?? col.meta?.pin,
+              pinMode: col.pinMode ?? col.meta?.pinMode ?? "scroll",
               // Explicit sizing only — TanStack resolves `columnDef.size` to a
               // 150px default, which must not be treated as an explicit width.
               size: col.size ?? col.meta?.size,
@@ -237,6 +239,7 @@ export function DataTable<TData extends RowWithId>({
               thClass: "w-[50px]",
               tdClass: "w-[50px]",
               pin: pinActions ? "right" : undefined,
+              pinMode: "fixed",
               size: 50,
             },
           },
@@ -262,16 +265,21 @@ export function DataTable<TData extends RowWithId>({
     return ids
   }, [normalizedColumnGroups])
 
-  const columnPinningConfig = useMemo(() => {
-    const config: Record<string, "left" | "right" | undefined> = {}
+  const { pins, fixedPins } = useMemo(() => {
+    const pins = new Map<string, ColumnPin>()
+    const fixedPins: Record<string, "left" | "right" | undefined> =
+      Object.create(null) as Record<string, "left" | "right" | undefined>
     for (const group of normalizedColumnGroups) {
       for (const column of group.columns) {
         const id = column.id ?? column.accessorKey
-        const meta = column.meta as { pin?: "left" | "right" } | undefined
-        if (id && meta?.pin) config[id] = meta.pin
+        const side = column.meta?.pin
+        if (!id || (side !== "left" && side !== "right")) continue
+        const fixed = column.meta?.pinMode === "fixed"
+        pins.set(id, { side, fixed })
+        if (fixed) fixedPins[id] = side
       }
     }
-    return config
+    return { pins, fixedPins }
   }, [normalizedColumnGroups])
 
   const defaultHiddenColumnIds = useMemo(() => {
@@ -314,7 +322,7 @@ export function DataTable<TData extends RowWithId>({
     initialFilters,
     initialSorting,
     defaultHiddenColumnIds,
-    columnPinningConfig
+    fixedPins
   )
 
   const {
@@ -325,24 +333,8 @@ export function DataTable<TData extends RowWithId>({
     columnPinning,
     filters,
   } = tableState
-  const tableRef = useRef<HTMLTableElement>(null)
-  const pinnedStartIds = useMemo(
-    () =>
-      (columnPinning.start ?? []).filter(
-        (id) => columnVisibility[id] !== false
-      ),
-    [columnPinning, columnVisibility]
-  )
-  const pinnedEndIds = useMemo(
-    () =>
-      (columnPinning.end ?? []).filter((id) => columnVisibility[id] !== false),
-    [columnPinning, columnVisibility]
-  )
-  const pinnedOffsets = usePinnedColumnOffsets(
-    tableRef,
-    pinnedStartIds,
-    pinnedEndIds
-  )
+  const [tableElement, setTableElement] = useState<HTMLTableElement | null>(null)
+  const pinnedOffsets = usePinnedColumnOffsets(tableElement, pins)
   const hasActiveFilters = useMemo(
     () =>
       Object.values(filters ?? {}).some((value) => {
@@ -737,8 +729,8 @@ export function DataTable<TData extends RowWithId>({
             columnOrder: [],
             filters: initialFilters ?? {},
             columnPinning: {
-              start: leafColumnIds.filter((id) => columnPinningConfig[id] === "left"),
-              end: leafColumnIds.filter((id) => columnPinningConfig[id] === "right"),
+              start: leafColumnIds.filter((id) => fixedPins[id] === "left"),
+              end: leafColumnIds.filter((id) => fixedPins[id] === "right"),
             },
           })
           queueMicrotask(() => refresh())
@@ -892,7 +884,7 @@ export function DataTable<TData extends RowWithId>({
               )}
             >
               <table
-                ref={tableRef}
+                ref={setTableElement}
                 aria-label={title}
                 className={cn("w-full border-collapse", classNames?.table)}
               >

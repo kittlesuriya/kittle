@@ -60,7 +60,7 @@ function renderTable(
     handleBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never"
   },
   toolbarLabelBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never",
-  pinActions = false
+  pinActions?: boolean
 ) {
   host ??= document.createElement("div")
   document.body.append(host)
@@ -359,8 +359,8 @@ describe("DataTable responsive defaults", () => {
     const container = renderTable(undefined, undefined, undefined, [
       {
         columns: [
-          { accessorKey: "name", pin: "left" },
-          { id: "status", header: "Status", pin: "right" },
+          { accessorKey: "name", pin: "left", pinMode: "fixed" },
+          { id: "status", header: "Status", pin: "right", pinMode: "fixed" },
         ],
       },
     ])
@@ -381,13 +381,19 @@ describe("DataTable responsive defaults", () => {
     // Surfaces come from classes, not inline colours.
     expect(nameHeader.style.background).toBe("")
     expect(nameCell.style.background).toBe("")
-    expect(nameHeader.classList.contains("bg-secondary/10")).toBe(true)
+    expect(nameHeader.classList.contains("bg-card")).toBe(true)
+    expect(nameHeader.classList.contains("before:bg-secondary/10")).toBe(true)
+    expect(nameHeader.classList.contains("dark:before:bg-muted")).toBe(true)
     expect(nameCell.classList.contains("bg-card")).toBe(true)
 
     // Row hover still reaches the pinned cell without exposing content.
     const row = nameCell.closest("tr")!
     expect(row.classList.contains("group")).toBe(true)
     expect(nameCell.className).toContain("group-hover:before:bg-accent/50")
+    for (const transitionClass of ["transition-colors", "duration-150"]) {
+      expect(row.classList.contains(transitionClass)).toBe(true)
+      expect(nameCell.classList.contains(`before:${transitionClass}`)).toBe(true)
+    }
 
     const termHeader = container.querySelector<HTMLTableCellElement>(
       'th[data-column-id="status"]'
@@ -418,8 +424,8 @@ describe("DataTable responsive defaults", () => {
       const container = renderTable(undefined, undefined, undefined, [
         {
           columns: [
-            { accessorKey: "name", pin: "left" },
-            { id: "status", header: "Status", pin: "left" },
+            { accessorKey: "name", pin: "left", pinMode: "fixed" },
+            { id: "status", header: "Status", pin: "left", pinMode: "fixed" },
           ],
         },
       ])
@@ -436,6 +442,9 @@ describe("DataTable responsive defaults", () => {
       expect(first.style.left).toBe("0px")
       expect(second.style.left).toBe("120px")
       expect(secondBody.style.left).toBe("120px")
+      expect(first.style.boxShadow).toBe("")
+      expect(second.style.boxShadow).toMatch(/^8px /)
+      expect(secondBody.style.boxShadow).toMatch(/^8px /)
       // Measured offsets never fabricate a width.
       expect(second.style.width).toBe("")
     } finally {
@@ -443,11 +452,124 @@ describe("DataTable responsive defaults", () => {
     }
   })
 
+  it("keeps scroll-pinned columns in configured order while fixed pins group at the edge", () => {
+    const configuredColumns: ColumnGroup<{ id: string; name: string }>["columns"] = [
+      { accessorKey: "name", header: "Name" },
+      { id: "two", header: "Two" },
+      { id: "three", header: "Three" },
+      { id: "four", header: "Four" },
+      { id: "five", header: "Five" },
+      { id: "six", header: "Six" },
+      { id: "seven", header: "Seven", pin: "left" },
+    ]
+    const container = renderTable(undefined, undefined, undefined, [
+      { columns: configuredColumns },
+    ])
+    const headerOrder = () =>
+      Array.from(container.querySelectorAll<HTMLTableCellElement>("thead th"))
+        .map((header) => header.dataset.columnId)
+        .filter((id) => id && id !== "select" && id !== "actions")
+
+    expect(headerOrder()).toEqual([
+      "name",
+      "two",
+      "three",
+      "four",
+      "five",
+      "six",
+      "seven",
+    ])
+
+    renderTable(undefined, undefined, undefined, [
+      {
+        columns: configuredColumns.map((column) =>
+          column.id === "seven" ? { ...column, pinMode: "fixed" } : column
+        ),
+      },
+    ])
+    expect(headerOrder()).toEqual([
+      "seven",
+      "name",
+      "two",
+      "three",
+      "four",
+      "five",
+      "six",
+    ])
+  })
+
+  it("sticks and releases a scroll pin on either edge without reordering", () => {
+    const clientWidth = vi
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockReturnValue(300)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.tagName === "TABLE") {
+          return DOMRect.fromRect({ x: -(this.parentElement?.scrollLeft ?? 0) })
+        }
+        const width = this.dataset.columnId === "actions" ? 50 : 100
+        return DOMRect.fromRect({ width })
+      })
+
+    try {
+      const container = renderTable(
+        undefined,
+        undefined,
+        { view: { handler: vi.fn() } },
+        [{
+          columns: [
+            { accessorKey: "name" },
+            { id: "left", header: "Left", pin: "left" },
+            { id: "middle", header: "Middle" },
+            { id: "right", header: "Right", pin: "right" },
+            { id: "last", header: "Last" },
+          ],
+        }]
+      )
+      const viewport = container.querySelector("table")!.parentElement!
+      const left = container.querySelector<HTMLTableCellElement>(
+        'tbody td[data-column-id="left"]'
+      )!
+      const right = container.querySelector<HTMLTableCellElement>(
+        'tbody td[data-column-id="right"]'
+      )!
+      const actions = container.querySelector<HTMLTableCellElement>(
+        'tbody td[data-column-id="actions"]'
+      )!
+      const scrollTo = (scrollLeft: number) => {
+        act(() => {
+          viewport.scrollLeft = scrollLeft
+          viewport.dispatchEvent(new Event("scroll"))
+        })
+      }
+
+      expect(left.style.position).toBe("")
+      expect(right.style.position).toBe("")
+      expect(actions.style.boxShadow).toMatch(/^-8px /)
+      scrollTo(110)
+      expect(left.style.left).toBe("0px")
+      expect(left.style.boxShadow).toMatch(/^8px /)
+      expect(right.style.position).toBe("")
+      scrollTo(155)
+      expect(right.style.left).toBe("150px")
+      expect(right.style.boxShadow).toMatch(/^-8px /)
+      expect(actions.style.boxShadow).toBe("")
+      scrollTo(0)
+      expect(left.style.position).toBe("")
+      expect(right.style.position).toBe("")
+      expect(actions.style.boxShadow).toMatch(/^-8px /)
+    } finally {
+      rect.mockRestore()
+      clientWidth.mockRestore()
+    }
+  })
+
   it("paints the footer surface on pinned aggregate cells", () => {
     const container = renderTable(undefined, undefined, undefined, [
       {
         columns: [
-          { accessorKey: "name", pin: "left", aggregate: "sum" },
+          { accessorKey: "name", pin: "left", pinMode: "fixed", aggregate: "sum" },
           { id: "status", header: "Status" },
         ],
       },
@@ -457,17 +579,22 @@ describe("DataTable responsive defaults", () => {
     )!
 
     expect(footerCell.style.position).toBe("sticky")
-    expect(footerCell.classList.contains("bg-muted/50")).toBe(true)
+    expect(footerCell.classList.contains("bg-card")).toBe(true)
+    expect(footerCell.classList.contains("before:bg-muted/50")).toBe(true)
+    expect(footerCell.style.boxShadow).toMatch(/^8px /)
     expect(footerCell.style.background).toBe("")
   })
 
-  it("leaves the actions column unpinned by default and pins it when requested", () => {
+  it("pins the generated actions column by default and allows opting out", () => {
     const operations = { view: { handler: vi.fn() } }
     let container = renderTable(undefined, undefined, operations)
     let actionsHeader = container.querySelector<HTMLTableCellElement>(
       'th[data-column-id="actions"]'
     )!
-    expect(actionsHeader.style.position).not.toBe("sticky")
+    expect(actionsHeader.style.position).toBe("sticky")
+    expect(actionsHeader.style.right).toBe("0px")
+    expect(actionsHeader.style.width).toBe("50px")
+    expect(actionsHeader.classList.contains("bg-card")).toBe(true)
 
     container = renderTable(
       undefined,
@@ -477,15 +604,12 @@ describe("DataTable responsive defaults", () => {
       undefined,
       undefined,
       "sm",
-      true
+      false
     )
     actionsHeader = container.querySelector<HTMLTableCellElement>(
       'th[data-column-id="actions"]'
     )!
-    expect(actionsHeader.style.position).toBe("sticky")
-    expect(actionsHeader.style.right).toBe("0px")
-    // Explicit size keeps the actions column compact when pinned.
-    expect(actionsHeader.style.width).toBe("50px")
+    expect(actionsHeader.style.position).not.toBe("sticky")
   })
 })
 
