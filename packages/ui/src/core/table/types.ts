@@ -135,6 +135,10 @@ export interface ColumnConfig<TData extends RowData> {
   enableSorting?: boolean
   enableHiding?: boolean
   defaultHidden?: boolean
+  /** Explicit column width in px. Omit to keep the column's natural width. */
+  size?: number
+  /** Explicit minimum column width in px. */
+  minSize?: number
   /** Pin this column while scrolling horizontally. Unset columns scroll normally. */
   pin?: "left" | "right"
   headerClassName?: string

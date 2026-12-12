@@ -355,51 +355,119 @@ describe("DataTable responsive defaults", () => {
     expect(container.querySelector(".overscroll-x-contain")).not.toBeNull()
   })
 
-  it("pins only columns explicitly configured for the left or right", () => {
-    const container = renderTable(
-      undefined,
-      undefined,
-      { view: { handler: vi.fn() } },
-      [
+  it("keeps pinned columns at their natural width and surface", () => {
+    const container = renderTable(undefined, undefined, undefined, [
+      {
+        columns: [
+          { accessorKey: "name", pin: "left" },
+          { id: "status", header: "Status", pin: "right" },
+        ],
+      },
+    ])
+
+    const nameHeader = container.querySelector<HTMLTableCellElement>(
+      'th[data-column-id="name"]'
+    )!
+    const nameCell = container.querySelector<HTMLTableCellElement>(
+      'td[data-column-id="name"]'
+    )!
+
+    // Sticky, but no width forced from TanStack's default size.
+    expect(nameHeader.style.position).toBe("sticky")
+    expect(nameHeader.style.width).toBe("")
+    expect(nameCell.style.position).toBe("sticky")
+    expect(nameCell.style.width).toBe("")
+
+    // Surfaces come from classes, not inline colours.
+    expect(nameHeader.style.background).toBe("")
+    expect(nameCell.style.background).toBe("")
+    expect(nameHeader.classList.contains("bg-secondary/10")).toBe(true)
+    expect(nameCell.classList.contains("bg-card")).toBe(true)
+
+    // Row hover still reaches the pinned cell without exposing content.
+    const row = nameCell.closest("tr")!
+    expect(row.classList.contains("group")).toBe(true)
+    expect(nameCell.className).toContain("group-hover:before:bg-accent/50")
+
+    const termHeader = container.querySelector<HTMLTableCellElement>(
+      'th[data-column-id="status"]'
+    )!
+    expect(termHeader.style.position).toBe("sticky")
+    expect(termHeader.style.right).toBe("0px")
+  })
+
+  it("measures multi-column start offsets without gaps or overlap", () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement): DOMRect {
+        const id = this.dataset.columnId
+        const width = id === "name" ? 120 : id === "status" ? 80 : 0
+        return {
+          width,
+          height: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        }
+      })
+    try {
+      const container = renderTable(undefined, undefined, undefined, [
         {
           columns: [
             { accessorKey: "name", pin: "left" },
-            { id: "status", header: "Status", pin: "right" },
+            { id: "status", header: "Status", pin: "left" },
           ],
         },
-      ]
-    )
+      ])
+      const first = container.querySelector<HTMLTableCellElement>(
+        'th[data-column-id="name"]'
+      )!
+      const second = container.querySelector<HTMLTableCellElement>(
+        'th[data-column-id="status"]'
+      )!
+      const secondBody = container.querySelector<HTMLTableCellElement>(
+        'td[data-column-id="status"]'
+      )!
 
-    const nameHeader = Array.from(
-      container.querySelectorAll<HTMLTableCellElement>("th")
-    ).find(
-      (header) => header.textContent?.includes("Name")
-    )
-    const statusHeader = Array.from(
-      container.querySelectorAll<HTMLTableCellElement>("th")
-    ).find(
-      (header) => header.textContent?.includes("Status")
-    )
-    const nameCell = Array.from(
-      container.querySelectorAll<HTMLTableCellElement>("tbody td")
-    ).find((cell) => cell.textContent === "Example")
-    const statusCell = Array.from(
-      container.querySelectorAll<HTMLTableCellElement>("tbody td")
-    ).find((cell) => cell.textContent?.includes("Status"))
+      expect(first.style.left).toBe("0px")
+      expect(second.style.left).toBe("120px")
+      expect(secondBody.style.left).toBe("120px")
+      // Measured offsets never fabricate a width.
+      expect(second.style.width).toBe("")
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
 
-    expect(nameHeader?.style.position).toBe("sticky")
-    expect(nameCell?.style.position).toBe("sticky")
-    expect(statusHeader?.style.position).toBe("sticky")
-    expect(statusCell).toBeUndefined()
+  it("paints the footer surface on pinned aggregate cells", () => {
+    const container = renderTable(undefined, undefined, undefined, [
+      {
+        columns: [
+          { accessorKey: "name", pin: "left", aggregate: "sum" },
+          { id: "status", header: "Status" },
+        ],
+      },
+    ])
+    const footerCell = container.querySelector<HTMLTableCellElement>(
+      'tfoot td[data-column-id="name"]'
+    )!
+
+    expect(footerCell.style.position).toBe("sticky")
+    expect(footerCell.classList.contains("bg-muted/50")).toBe(true)
+    expect(footerCell.style.background).toBe("")
   })
 
   it("leaves the actions column unpinned by default and pins it when requested", () => {
     const operations = { view: { handler: vi.fn() } }
     let container = renderTable(undefined, undefined, operations)
-    let actionHeader = Array.from(container.querySelectorAll("th")).find(
-      (header) => header.querySelector('button[aria-label="Reorder actions column"]')
-    )
-    expect(actionHeader?.style.position).not.toBe("sticky")
+    let actionsHeader = container.querySelector<HTMLTableCellElement>(
+      'th[data-column-id="actions"]'
+    )!
+    expect(actionsHeader.style.position).not.toBe("sticky")
 
     container = renderTable(
       undefined,
@@ -411,9 +479,13 @@ describe("DataTable responsive defaults", () => {
       "sm",
       true
     )
-    actionHeader = Array.from(container.querySelectorAll("th")).at(-1)
-    expect(actionHeader?.style.position).toBe("sticky")
-    expect(actionHeader?.style.right).toBe("0px")
+    actionsHeader = container.querySelector<HTMLTableCellElement>(
+      'th[data-column-id="actions"]'
+    )!
+    expect(actionsHeader.style.position).toBe("sticky")
+    expect(actionsHeader.style.right).toBe("0px")
+    // Explicit size keeps the actions column compact when pinned.
+    expect(actionsHeader.style.width).toBe("50px")
   })
 })
 

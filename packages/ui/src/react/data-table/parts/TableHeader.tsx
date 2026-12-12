@@ -31,6 +31,7 @@ import type {
 } from "../../../core/table/types"
 import type { DataTableFeatures } from "../../../core/table/features"
 import { cn } from "../../../core/cn"
+import { PINNED_HEADER_SURFACE, usePinnedOffsets } from "../pinnedOffsets"
 
 /**
  * Extended column meta type
@@ -130,24 +131,34 @@ function HeaderCell<TData extends RowData>({
       : align === "center"
         ? "justify-center"
         : "justify-start"
+  const explicitSize =
+    typeof meta?.size === "number" ? meta.size : undefined
+  const explicitMinSize =
+    typeof meta?.minSize === "number" ? meta.minSize : undefined
   const widthStyle: React.CSSProperties | undefined =
-    meta?.width || meta?.maxWidth || meta?.minWidth
+    meta?.width ||
+    meta?.maxWidth ||
+    meta?.minWidth ||
+    explicitSize ||
+    explicitMinSize
       ? {
-          ...(meta.width && { width: meta.width }),
-          ...(meta.maxWidth && { maxWidth: meta.maxWidth }),
-          ...(meta.minWidth && { minWidth: meta.minWidth }),
+          ...(meta?.width && { width: meta.width }),
+          ...(meta?.maxWidth && { maxWidth: meta.maxWidth }),
+          ...(meta?.minWidth && { minWidth: meta.minWidth }),
+          ...(explicitSize && { width: `${explicitSize}px` }),
+          ...(explicitMinSize && { minWidth: `${explicitMinSize}px` }),
         }
       : undefined
   const isPinned = column.getIsPinned()
+  const offsets = usePinnedOffsets()
   const pinningStyle: React.CSSProperties = isPinned
     ? {
         position: "sticky",
-        left: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
-        right:
-          isPinned === "end" ? `${column.getAfter("end")}px` : undefined,
-        width: `${column.getSize()}px`,
+        // Offsets come from measured widths, never from `column.getSize()` —
+        // pinning must not change the column's committed width.
+        left: isPinned === "start" ? (offsets.start[colId] ?? 0) : undefined,
+        right: isPinned === "end" ? (offsets.end[colId] ?? 0) : undefined,
         zIndex: 2,
-        background: "var(--color-background)",
         boxShadow:
           (isPinned === "start" && column.getIsLastColumn("start")) ||
           (isPinned === "end" && column.getIsFirstColumn("end"))
@@ -162,11 +173,13 @@ function HeaderCell<TData extends RowData>({
     <th
       ref={setNodeRef}
       colSpan={header.colSpan}
+      data-column-id={colId}
       style={{ ...widthStyle, ...pinningStyle }}
       className={cn(
         `relative px-3 py-3.5 text-xs font-semibold uppercase tracking-wide text-table-heading whitespace-nowrap ${thClass} ${
           dragging ? "opacity-60" : ""
         }`,
+        isPinned && PINNED_HEADER_SURFACE,
         className
       )}
     >

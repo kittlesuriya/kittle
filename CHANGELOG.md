@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.11`
+- `kittle-ui` — `0.2.12`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -29,6 +29,25 @@ Package versions are currently maintained independently:
 ### Compatibility
 
 - Updated the `kittle-core` dependency to `^0.7.0`.
+
+## UI package `0.2.12` — 2026-12-12
+
+### Fixed
+
+- Pinned columns no longer change their width. Sticky cells stop forcing
+  `width: column.getSize()` (which resolved to TanStack's 150px default);
+  explicit `size`/`minSize`/`meta.width`/`meta.minWidth` are honoured and
+  everything else keeps its natural width. The generated actions column carries
+  an explicit `size: 50`, so `pinActions` stays compact.
+- Sticky offsets are measured from the rendered header cells
+  (`ResizeObserver`), so a single pinned column needs no width and multiple
+  pinned columns on one side keep gap-free, non-overlapping offsets.
+- Pinned cells now match the surface they belong to — header
+  (`bg-secondary/10 dark:bg-muted`), body (`bg-card`), footer (`bg-muted/50`)
+  — via classes instead of inline `var(--color-*)`, so dark-mode variants apply.
+- Row hover still crosses pinned body cells: the row is a `group` and the pinned
+  cell reproduces `hover:bg-accent/50` on an internal overlay, keeping the cell
+  opaque over scrolled content.
 
 ## UI package `0.2.11` — 2026-12-12
 

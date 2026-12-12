@@ -42,6 +42,10 @@ import { useOperationPermissions } from "./hooks/useOperationPermissions"
 import { useEffect } from "react"
 import { BookOpen } from "lucide-react"
 import { toDisplayString } from "../../core/format/toDisplayString"
+import {
+  PinnedOffsetsContext,
+  usePinnedColumnOffsets,
+} from "./pinnedOffsets"
 import { useTranslation } from "react-i18next"
 import type { ValidationResult } from "../../core/table/validateOperation"
 import { cn } from "../../core/cn"
@@ -192,6 +196,10 @@ export function DataTable<TData extends RowWithId>({
             meta: {
               ...(col.meta ?? {}),
               pin: col.pin ?? col.meta?.pin,
+              // Explicit sizing only — TanStack resolves `columnDef.size` to a
+              // 150px default, which must not be treated as an explicit width.
+              size: col.size ?? col.meta?.size,
+              minSize: col.minSize ?? col.meta?.minSize,
               aggregate: col.aggregate,
               thClass: col.headerClassName ?? col.meta?.thClass ?? "",
               tdClass:
@@ -222,10 +230,14 @@ export function DataTable<TData extends RowWithId>({
             id: "actions",
             header: actionHeader ?? undefined,
             enableSorting: false,
+            // Explicit compact size so `pinActions` stays ~50px instead of
+            // inheriting TanStack's 150px default.
+            size: 50,
             meta: {
               thClass: "w-[50px]",
               tdClass: "w-[50px]",
               pin: pinActions ? "right" : undefined,
+              size: 50,
             },
           },
         ],
@@ -313,6 +325,24 @@ export function DataTable<TData extends RowWithId>({
     columnPinning,
     filters,
   } = tableState
+  const tableRef = useRef<HTMLTableElement>(null)
+  const pinnedStartIds = useMemo(
+    () =>
+      (columnPinning.start ?? []).filter(
+        (id) => columnVisibility[id] !== false
+      ),
+    [columnPinning, columnVisibility]
+  )
+  const pinnedEndIds = useMemo(
+    () =>
+      (columnPinning.end ?? []).filter((id) => columnVisibility[id] !== false),
+    [columnPinning, columnVisibility]
+  )
+  const pinnedOffsets = usePinnedColumnOffsets(
+    tableRef,
+    pinnedStartIds,
+    pinnedEndIds
+  )
   const hasActiveFilters = useMemo(
     () =>
       Object.values(filters ?? {}).some((value) => {
@@ -854,47 +884,52 @@ export function DataTable<TData extends RowWithId>({
             />
           </div>
 
-          <div
-            className={cn(
-              "overflow-auto overscroll-x-contain flex-1",
-              classNames?.scrollArea
-            )}
-          >
-            <table
-              aria-label={title}
-              className={cn("w-full border-collapse", classNames?.table)}
-            >
-              <TableHeader
-                table={table}
-                onColumnReorder={reorderEnabled ? handleColumnReorder : undefined}
-                allowColumnReorder={reorderEnabled}
-                reorderHandleClassName={reorderHandleClassName}
-                classNames={classNames}
-              />
-              {rows.length === 0 ? (
-                <TableEmptyState
-                  colSpan={table.getAllLeafColumns().length}
-                  hasFilters={hasActiveFilters}
-                  onAddClick={
-                    resolvedOperations?.add ? () => openAdd() : undefined
-                  }
-                  addButtonLabel={resolvedOperations?.add?.label}
-                  translationNamespace={translationNamespace}
-                  className={classNames?.empty}
-                  classNames={partClassNames?.emptyState}
-                />
-              ) : (
-                <>
-                  <TableBody
-                    key={`${rows[0]?.id ?? "empty"}-${rows.length}-${pagination.pageSize}-${JSON.stringify(columnVisibility)}-${JSON.stringify(columnOrder)}`}
-                    table={table}
-                    classNames={classNames}
-                  />
-                  <TableFooter table={table} classNames={classNames} />
-                </>
+          <PinnedOffsetsContext.Provider value={pinnedOffsets}>
+            <div
+              className={cn(
+                "overflow-auto overscroll-x-contain flex-1",
+                classNames?.scrollArea
               )}
-            </table>
-          </div>
+            >
+              <table
+                ref={tableRef}
+                aria-label={title}
+                className={cn("w-full border-collapse", classNames?.table)}
+              >
+                <TableHeader
+                  table={table}
+                  onColumnReorder={
+                    reorderEnabled ? handleColumnReorder : undefined
+                  }
+                  allowColumnReorder={reorderEnabled}
+                  reorderHandleClassName={reorderHandleClassName}
+                  classNames={classNames}
+                />
+                {rows.length === 0 ? (
+                  <TableEmptyState
+                    colSpan={table.getAllLeafColumns().length}
+                    hasFilters={hasActiveFilters}
+                    onAddClick={
+                      resolvedOperations?.add ? () => openAdd() : undefined
+                    }
+                    addButtonLabel={resolvedOperations?.add?.label}
+                    translationNamespace={translationNamespace}
+                    className={classNames?.empty}
+                    classNames={partClassNames?.emptyState}
+                  />
+                ) : (
+                  <>
+                    <TableBody
+                      key={`${rows[0]?.id ?? "empty"}-${rows.length}-${pagination.pageSize}-${JSON.stringify(columnVisibility)}-${JSON.stringify(columnOrder)}`}
+                      table={table}
+                      classNames={classNames}
+                    />
+                    <TableFooter table={table} classNames={classNames} />
+                  </>
+                )}
+              </table>
+            </div>
+          </PinnedOffsetsContext.Provider>
 
           {showPagination && (
             <div

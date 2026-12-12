@@ -5,6 +5,7 @@ import type { DataTableFeatures } from "../../../core/table/features"
 import type { ColumnMeta } from "../../../core/table/types"
 import type { DataTableClassNames } from "../../../core/table/types"
 import { cn } from "../../../core/cn"
+import { PINNED_FOOTER_SURFACE, usePinnedOffsets } from "../pinnedOffsets"
 
 interface TableFooterProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData>
@@ -33,6 +34,7 @@ export function TableFooter<TData extends RowData>({
      Page 2 = 7 rows). When server-paginated (manualPagination === true), this
      sums the current server page rows. */
   const rows = table.getRowModel().rows
+  const pinnedOffsets = usePinnedOffsets()
   if (!rows.length) return null
 
   const visibleCols = table.getAllLeafColumns().filter((c) => c.getIsVisible())
@@ -55,19 +57,31 @@ export function TableFooter<TData extends RowData>({
                 ? "text-center"
                 : "text-left"
           const tdClass = meta?.tdClass ?? align
-          const widthStyle = meta?.width ? { width: meta.width } : undefined
+          const explicitSize =
+            typeof meta?.size === "number" ? meta.size : undefined
+          const explicitMinSize =
+            typeof meta?.minSize === "number" ? meta.minSize : undefined
+          const widthStyle: React.CSSProperties | undefined =
+            meta?.width || explicitSize || explicitMinSize
+              ? {
+                  ...(meta?.width && { width: meta.width }),
+                  ...(explicitSize && { width: `${explicitSize}px` }),
+                  ...(explicitMinSize && { minWidth: `${explicitMinSize}px` }),
+                }
+              : undefined
           const isPinned = col.getIsPinned()
           const pinningStyle: React.CSSProperties = isPinned
             ? {
                 position: "sticky",
-                left: isPinned === "start" ? `${col.getStart("start")}px` : undefined,
+                left:
+                  isPinned === "start"
+                    ? (pinnedOffsets.start[col.id] ?? 0)
+                    : undefined,
                 right:
                   isPinned === "end"
-                    ? `${col.getAfter("end")}px`
+                    ? (pinnedOffsets.end[col.id] ?? 0)
                     : undefined,
-                width: `${col.getSize()}px`,
                 zIndex: 1,
-                background: "var(--color-muted)",
               }
             : {}
           const aggregate = meta?.aggregate
@@ -96,9 +110,11 @@ export function TableFooter<TData extends RowData>({
           return (
             <td
               key={col.id}
+              data-column-id={col.id}
               style={{ ...widthStyle, ...pinningStyle }}
               className={cn(
                 `px-3 py-3 whitespace-nowrap text-sm font-semibold ${tdClass}`,
+                isPinned && PINNED_FOOTER_SURFACE,
                 classNames?.footerCell
               )}
             >
