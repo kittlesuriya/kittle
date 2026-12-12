@@ -59,7 +59,8 @@ function renderTable(
     enabled?: boolean
     handleBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never"
   },
-  toolbarLabelBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never"
+  toolbarLabelBreakpoint?: "always" | "sm" | "md" | "lg" | "xl" | "never",
+  pinActions = false
 ) {
   host ??= document.createElement("div")
   document.body.append(host)
@@ -93,6 +94,7 @@ function renderTable(
           operations={operations}
           columnReorder={columnReorder}
           toolbarLabelBreakpoint={toolbarLabelBreakpoint}
+          pinActions={pinActions}
           filterConfig={{
             component: filterComponent,
             schema: z.object({
@@ -255,6 +257,25 @@ describe("DataTable styling integration", () => {
     expect(handler).toHaveBeenCalledWith(response.rows[0])
   })
 
+  it("shows an icon and marquee label for custom row operations", async () => {
+    const handler = vi.fn()
+    const longActionLabel = "Archive this important record for this account"
+    const container = renderTable(undefined, undefined, {
+      archiveRecord: { label: longActionLabel, handler },
+    })
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Row actions"]'
+      )?.click()
+    })
+
+    const action = document.querySelector('[role="menuitem"]')
+    expect(action?.textContent).toContain(longActionLabel)
+    expect(action?.querySelector("svg")).not.toBeNull()
+    expect(action?.querySelector(".marquee-track")).toBeNull()
+  })
+
   it("preserves column metadata selection while applying explicit slot overrides last", () => {
     const container = renderTable(
       { cell: "bg-green-500", headerCell: "bg-green-500" },
@@ -332,6 +353,67 @@ describe("DataTable responsive defaults", () => {
       container.querySelector("th")?.classList.contains("whitespace-nowrap")
     ).toBe(true)
     expect(container.querySelector(".overscroll-x-contain")).not.toBeNull()
+  })
+
+  it("pins only columns explicitly configured for the left or right", () => {
+    const container = renderTable(
+      undefined,
+      undefined,
+      { view: { handler: vi.fn() } },
+      [
+        {
+          columns: [
+            { accessorKey: "name", pin: "left" },
+            { id: "status", header: "Status", pin: "right" },
+          ],
+        },
+      ]
+    )
+
+    const nameHeader = Array.from(
+      container.querySelectorAll<HTMLTableCellElement>("th")
+    ).find(
+      (header) => header.textContent?.includes("Name")
+    )
+    const statusHeader = Array.from(
+      container.querySelectorAll<HTMLTableCellElement>("th")
+    ).find(
+      (header) => header.textContent?.includes("Status")
+    )
+    const nameCell = Array.from(
+      container.querySelectorAll<HTMLTableCellElement>("tbody td")
+    ).find((cell) => cell.textContent === "Example")
+    const statusCell = Array.from(
+      container.querySelectorAll<HTMLTableCellElement>("tbody td")
+    ).find((cell) => cell.textContent?.includes("Status"))
+
+    expect(nameHeader?.style.position).toBe("sticky")
+    expect(nameCell?.style.position).toBe("sticky")
+    expect(statusHeader?.style.position).toBe("sticky")
+    expect(statusCell).toBeUndefined()
+  })
+
+  it("leaves the actions column unpinned by default and pins it when requested", () => {
+    const operations = { view: { handler: vi.fn() } }
+    let container = renderTable(undefined, undefined, operations)
+    let actionHeader = Array.from(container.querySelectorAll("th")).find(
+      (header) => header.querySelector('button[aria-label="Reorder actions column"]')
+    )
+    expect(actionHeader?.style.position).not.toBe("sticky")
+
+    container = renderTable(
+      undefined,
+      undefined,
+      operations,
+      columns,
+      undefined,
+      undefined,
+      "sm",
+      true
+    )
+    actionHeader = Array.from(container.querySelectorAll("th")).at(-1)
+    expect(actionHeader?.style.position).toBe("sticky")
+    expect(actionHeader?.style.right).toBe("0px")
   })
 })
 

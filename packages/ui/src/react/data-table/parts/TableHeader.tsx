@@ -138,6 +138,23 @@ function HeaderCell<TData extends RowData>({
           ...(meta.minWidth && { minWidth: meta.minWidth }),
         }
       : undefined
+  const isPinned = column.getIsPinned()
+  const pinningStyle: React.CSSProperties = isPinned
+    ? {
+        position: "sticky",
+        left: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
+        right:
+          isPinned === "end" ? `${column.getAfter("end")}px` : undefined,
+        width: `${column.getSize()}px`,
+        zIndex: 2,
+        background: "var(--color-background)",
+        boxShadow:
+          (isPinned === "start" && column.getIsLastColumn("start")) ||
+          (isPinned === "end" && column.getIsFirstColumn("end"))
+            ? "0 0 8px -4px rgb(0 0 0 / 0.35)"
+            : undefined,
+      }
+    : {}
 
   const dragging = isDragging || isDraggingSource
 
@@ -145,7 +162,7 @@ function HeaderCell<TData extends RowData>({
     <th
       ref={setNodeRef}
       colSpan={header.colSpan}
-      style={widthStyle}
+      style={{ ...widthStyle, ...pinningStyle }}
       className={cn(
         `relative px-3 py-3.5 text-xs font-semibold uppercase tracking-wide text-table-heading whitespace-nowrap ${thClass} ${
           dragging ? "opacity-60" : ""

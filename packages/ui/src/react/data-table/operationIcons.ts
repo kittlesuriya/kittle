@@ -9,6 +9,7 @@ import {
   CheckCircle,
   CircleUserRound,
   ClipboardCheck,
+  CircleEllipsis,
   Eye,
   FileText,
   GitBranch,
@@ -102,7 +103,7 @@ export const OPERATION_ICONS: Record<string, LucideIcon> = {
 }
 
 export function getOperationIcon(key: string): LucideIcon | undefined {
-  return OPERATION_ICONS[key]
+  return OPERATION_ICONS[key] ?? CircleEllipsis
 }
 
 const PRIMARY_ACTION =

@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.8`
+- `kittle-ui` — `0.2.9`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -29,6 +29,24 @@ Package versions are currently maintained independently:
 ### Compatibility
 
 - Updated the `kittle-core` dependency to `^0.7.0`.
+
+## UI package `0.2.9` — 2026-12-12
+
+### Added
+
+- DataTable columns can opt into sticky left or right pinning with
+  `ColumnConfig.pin`. Columns remain unpinned by default.
+- `DataTable` accepts `pinActions` to optionally pin the generated actions
+  column on the right; it remains independent from row selection.
+- Custom DataTable operations without a registered icon now show a generic
+  default icon, while explicit operation icons continue to override it.
+
+### Improved
+
+- DataTable loading state announces its status to assistive technology.
+- DataTable empty-state messaging distinguishes active filters from empty
+  filter state, and error retry text is translatable.
+- Added coverage for pinned columns and marquee overflow behavior.
 
 ## UI package `0.2.8` — 2026-12-05
 

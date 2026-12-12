@@ -3,6 +3,7 @@ import type {
   CellContext,
   ColumnDef,
   ColumnVisibilityState,
+  ColumnPinningState,
   HeaderContext,
   PaginationState,
   ReactTable,
@@ -134,6 +135,8 @@ export interface ColumnConfig<TData extends RowData> {
   enableSorting?: boolean
   enableHiding?: boolean
   defaultHidden?: boolean
+  /** Pin this column while scrolling horizontally. Unset columns scroll normally. */
+  pin?: "left" | "right"
   headerClassName?: string
   cellClassName?: string
   className?: string
@@ -266,6 +269,7 @@ export interface TableState {
   sorting: SortingState
   columnVisibility: ColumnVisibilityState
   columnOrder: string[]
+  columnPinning: ColumnPinningState
   filters: FilterState
 }
 
@@ -276,6 +280,7 @@ export interface TableStateSetters {
     React.SetStateAction<ColumnVisibilityState>
   >
   setColumnOrder: React.Dispatch<React.SetStateAction<string[]>>
+  setColumnPinning: React.Dispatch<React.SetStateAction<ColumnPinningState>>
   setFilters: React.Dispatch<React.SetStateAction<FilterState>>
   setTableState: React.Dispatch<React.SetStateAction<TableState>>
 }
@@ -672,6 +677,8 @@ export interface DataTableProps<TData extends RowWithId> {
    * - object: choose `enabled` and the `handleBreakpoint` at which grips show.
    */
   columnReorder?: boolean | ColumnReorderOptions
+  /** Pin the generated row-actions column to the right. Defaults to false. */
+  pinActions?: boolean
   /**
    * Breakpoint at which toolbar button labels appear. Defaults to "sm"
    * (labels visible from 640px). Use "lg" to collapse Columns/Refresh/Add to

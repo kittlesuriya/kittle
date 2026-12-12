@@ -56,6 +56,20 @@ export function TableFooter<TData extends RowData>({
                 : "text-left"
           const tdClass = meta?.tdClass ?? align
           const widthStyle = meta?.width ? { width: meta.width } : undefined
+          const isPinned = col.getIsPinned()
+          const pinningStyle: React.CSSProperties = isPinned
+            ? {
+                position: "sticky",
+                left: isPinned === "start" ? `${col.getStart("start")}px` : undefined,
+                right:
+                  isPinned === "end"
+                    ? `${col.getAfter("end")}px`
+                    : undefined,
+                width: `${col.getSize()}px`,
+                zIndex: 1,
+                background: "var(--color-muted)",
+              }
+            : {}
           const aggregate = meta?.aggregate
 
           let content: React.ReactNode = null
@@ -82,7 +96,7 @@ export function TableFooter<TData extends RowData>({
           return (
             <td
               key={col.id}
-              style={widthStyle}
+              style={{ ...widthStyle, ...pinningStyle }}
               className={cn(
                 `px-3 py-3 whitespace-nowrap text-sm font-semibold ${tdClass}`,
                 classNames?.footerCell

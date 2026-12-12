@@ -1,4 +1,5 @@
 import { X } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Button } from "../../ui/button"
 import { InlineError } from "../../feedback/InlineError"
 import type { TableErrorStateProps } from "../../../core/table/types"
@@ -16,6 +17,8 @@ export function TableErrorState({
   contentClassName,
   retryClassName,
 }: TableErrorStateProps): React.ReactElement {
+  const { t } = useTranslation()
+
   return (
     <div
       className={cn("w-full rounded-lg border bg-card p-4 sm:p-6", className)}
@@ -44,7 +47,7 @@ export function TableErrorState({
           onClick={onRetry}
           className={retryClassName}
         >
-          Retry
+          {t("common.retry", { defaultValue: "Retry" })}
         </Button>
       </div>
     </div>

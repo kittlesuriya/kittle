@@ -1,5 +1,6 @@
 import { Skeleton } from "../../ui/skeleton"
 import { cn } from "../../../core/cn"
+import { useTranslation } from "react-i18next"
 import type { DataTableClassNames } from "../../../core/table/types"
 
 interface TableLoadingStateProps {
@@ -24,15 +25,25 @@ interface TableLoadingStateProps {
 }
 
 export function TableLoadingState({
+  title,
   columnCount,
   rowCount = 7,
   className,
   classNames,
 }: TableLoadingStateProps) {
+  const { t } = useTranslation()
   const safeColumnCount = Math.max(columnCount, 6)
 
   return (
-    <div className={cn("flex flex-col w-full h-full space-y-4", className)}>
+    <div
+      aria-busy="true"
+      aria-label={t("common.loading", { defaultValue: "Loading" })}
+      role="status"
+      className={cn("flex flex-col w-full h-full space-y-4", className)}
+    >
+      <span className="sr-only">
+        {t("common.loading", { defaultValue: "Loading" })} {title}
+      </span>
       {/* Main Table Card */}
       <div
         className={cn(

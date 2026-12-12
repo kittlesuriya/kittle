@@ -49,6 +49,10 @@ export function usePersistedTableState(
           merged.filters = { ...defaultState.filters, ...storedFilters }
         }
 
+        if (!merged.columnPinning) {
+          merged.columnPinning = defaultState.columnPinning
+        }
+
         return merged
       }
       return defaultState

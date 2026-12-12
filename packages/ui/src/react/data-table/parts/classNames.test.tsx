@@ -66,6 +66,7 @@ describe("DataTable part class overrides", () => {
     }
     act(() => (el.querySelector("button") as HTMLButtonElement).click())
     expect(retries).toBe(1)
+    expect(el.querySelector("button")?.textContent).toBe("Retry")
   })
 
   it("applies loading slots to the actual skeleton structure", () => {
@@ -87,6 +88,9 @@ describe("DataTable part class overrides", () => {
         }}
       />
     )
+    expect(el.firstElementChild?.getAttribute("role")).toBe("status")
+    expect(el.firstElementChild?.getAttribute("aria-busy")).toBe("true")
+    expect(el.querySelector(".sr-only")?.textContent).toContain("Loading Items")
     for (const slot of [
       "loading-card-slot",
       "loading-header-slot",

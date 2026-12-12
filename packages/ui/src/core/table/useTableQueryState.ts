@@ -5,6 +5,7 @@ import {
   type Dispatch,
 } from "react"
 import type {
+  ColumnPinningState,
   ColumnVisibilityState,
   PaginationState,
   SortingState,
@@ -17,6 +18,7 @@ const DEFAULT_STATE: Omit<TableState, "filters"> = {
   sorting: [],
   columnVisibility: {},
   columnOrder: [],
+  columnPinning: { start: [], end: [] },
 }
 
 interface UseTableQueryStateReturn extends TableStateSetters {
@@ -31,7 +33,8 @@ export function useTableQueryState(
   leafIds: string[],
   initialFilters: FilterState = {},
   initialSorting?: SortingState,
-  defaultHiddenColumnIds?: Set<string>
+  defaultHiddenColumnIds?: Set<string>,
+  columnPinningConfig: Record<string, "left" | "right" | undefined> = {}
 ): UseTableQueryStateReturn {
   const defaultState: TableState = {
     ...DEFAULT_STATE,
@@ -39,11 +42,13 @@ export function useTableQueryState(
     filters: initialFilters,
   }
   const [state, setState] = usePersistedTableState(storageKey, defaultState)
+  const configuredColumnPinning = {
+    start: leafIds.filter((id) => columnPinningConfig[id] === "left"),
+    end: leafIds.filter((id) => columnPinningConfig[id] === "right"),
+  }
 
   // Sync column order when leaf columns change
   useEffect(() => {
-    if (!leafIds.length) return
-
     setState((prev) => {
       let changed = false
       const next = { ...prev }
@@ -96,9 +101,20 @@ export function useTableQueryState(
         changed = true
       }
 
+      const currentPinning = next.columnPinning ?? { start: [], end: [] }
+      if (
+        JSON.stringify(currentPinning.start ?? []) !==
+          JSON.stringify(configuredColumnPinning.start) ||
+        JSON.stringify(currentPinning.end ?? []) !==
+          JSON.stringify(configuredColumnPinning.end)
+      ) {
+        next.columnPinning = configuredColumnPinning
+        changed = true
+      }
+
       return changed ? next : prev
     })
-  }, [leafIds, setState, defaultHiddenColumnIds])
+  }, [leafIds, setState, defaultHiddenColumnIds, configuredColumnPinning])
 
   const setPagination: Dispatch<SetStateAction<PaginationState>> = useCallback(
     (updater) => {
@@ -150,6 +166,20 @@ export function useTableQueryState(
     [setState]
   )
 
+  const setColumnPinning: Dispatch<SetStateAction<ColumnPinningState>> =
+    useCallback(
+      (updater) => {
+        setState((prev) => ({
+          ...prev,
+          columnPinning:
+            typeof updater === "function"
+              ? updater(prev.columnPinning)
+              : updater,
+        }))
+      },
+      [setState]
+    )
+
   const setFilters: Dispatch<SetStateAction<FilterState>> = useCallback(
     (updater) => {
       setState((prev) => ({
@@ -171,6 +201,7 @@ export function useTableQueryState(
     setSorting,
     setColumnVisibility,
     setColumnOrder,
+    setColumnPinning,
     setFilters,
     setTableState,
   }

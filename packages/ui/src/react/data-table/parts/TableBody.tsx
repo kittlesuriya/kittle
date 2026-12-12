@@ -50,7 +50,7 @@ export function TableBody<TData extends RowData>({
                   ? "text-center"
                   : "text-left"
             const tdClass = meta?.tdClass ?? align
-            const widthStyle: React.CSSProperties | undefined =
+          const widthStyle: React.CSSProperties | undefined =
               meta?.width || meta?.maxWidth || meta?.minWidth
                 ? {
                     ...(meta.width && { width: meta.width }),
@@ -58,13 +58,37 @@ export function TableBody<TData extends RowData>({
                     ...(meta.minWidth && { minWidth: meta.minWidth }),
                   }
                 : undefined
+            const isPinned = cell.column.getIsPinned()
+            const pinningStyle: React.CSSProperties = isPinned
+              ? {
+                  position: "sticky",
+                  left:
+                    isPinned === "start"
+                      ? `${cell.column.getStart("start")}px`
+                      : undefined,
+                  right:
+                    isPinned === "end"
+                      ? `${cell.column.getAfter("end")}px`
+                      : undefined,
+                  width: `${cell.column.getSize()}px`,
+                  zIndex: 1,
+                  background: "var(--color-background)",
+                  boxShadow:
+                    (isPinned === "start" &&
+                      cell.column.getIsLastColumn("start")) ||
+                    (isPinned === "end" &&
+                      cell.column.getIsFirstColumn("end"))
+                      ? "0 0 8px -4px rgb(0 0 0 / 0.35)"
+                      : undefined,
+                }
+              : {}
             const isWrap = Boolean(
               meta?.wrap || meta?.tdClass?.includes("whitespace-")
             )
             return (
               <td
                 key={cell.id}
-                style={widthStyle}
+                style={{ ...widthStyle, ...pinningStyle }}
                 className={cn(
                   `px-3 py-1 ${isWrap ? "whitespace-normal" : "whitespace-nowrap"} text-sm text-foreground ${tdClass}`,
                   classNames?.cell
