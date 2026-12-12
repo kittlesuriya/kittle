@@ -102,8 +102,14 @@ export const OPERATION_ICONS: Record<string, LucideIcon> = {
   paths: Signpost,
 }
 
-export function getOperationIcon(key: string): LucideIcon | undefined {
-  return OPERATION_ICONS[key] ?? CircleEllipsis
+export function getOperationIcon(
+  key: string,
+  fallback: LucideIcon = CircleEllipsis
+): LucideIcon {
+  const icon = Object.hasOwn(OPERATION_ICONS, key)
+    ? OPERATION_ICONS[key]
+    : undefined
+  return icon ?? fallback
 }
 
 const PRIMARY_ACTION =

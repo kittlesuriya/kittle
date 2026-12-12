@@ -349,6 +349,10 @@ export interface BaseOperationConfig<TData = unknown> {
     message?: string
     confirmText?: string
     cancelText?: string
+    /** Override the operation-specific footer icon. Pass null for text only. */
+    confirmIcon?: ReactNode
+    /** Override the X footer icon. Pass null for text only. */
+    cancelIcon?: ReactNode
   }
 
   /** Display mode for component-based operations */

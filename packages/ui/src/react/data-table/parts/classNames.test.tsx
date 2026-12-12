@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, type ReactElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { TableEmptyState } from "./TableEmptyState"
@@ -27,6 +27,87 @@ afterEach(() => {
   host?.remove()
   root = undefined
   host = undefined
+})
+
+describe.each(["sheet", "dialog"] as const)("%s confirmation", (displayMode) => {
+  const classNames = {
+    operationConfirm: "confirm-action",
+    operationCancel: "cancel-action",
+    operationModalHeader: "operation-heading",
+  }
+
+  it.each([false, true])("shows labeled buttons (loading: %s)", (isLoading) => {
+    const row = { id: "1" }
+    const onExecute = vi.fn()
+    const onOpenChange = vi.fn()
+    render(
+      <OperationModal
+        open
+        onOpenChange={onOpenChange}
+        modalType="delete"
+        title="User"
+        operation={{
+          confirmation: { confirmText: "Eliminar", cancelText: "Cancelar" },
+          handler: () => {},
+        }}
+        rowData={row}
+        onExecute={onExecute}
+        displayMode={displayMode}
+        isLoading={isLoading}
+        classNames={classNames}
+      />
+    )
+
+    const confirm =
+      document.querySelector<HTMLButtonElement>("button.confirm-action")!
+    const cancel =
+      document.querySelector<HTMLButtonElement>("button.cancel-action")!
+    expect(confirm.textContent).toBe(isLoading ? "Processing..." : "Eliminar")
+    expect(cancel.textContent).toBe("Cancelar")
+    expect(
+      confirm.querySelector('[aria-hidden="true"] .lucide-trash-2')
+    ).not.toBeNull()
+    expect(cancel.querySelector('[aria-hidden="true"] .lucide-x')).not.toBeNull()
+    expect(confirm.classList.contains("text-destructive")).toBe(true)
+    expect(confirm.disabled).toBe(isLoading)
+    expect(cancel.disabled).toBe(false)
+    act(() => confirm.click())
+    if (isLoading) expect(onExecute).not.toHaveBeenCalled()
+    else expect(onExecute).toHaveBeenCalledWith(row)
+    act(() => cancel.click())
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it("uses a check fallback and accepts a footer-specific icon", () => {
+    render(
+      <OperationModal
+        open
+        onOpenChange={() => {}}
+        modalType="archiveRecord"
+        title="Record"
+        operation={{
+          confirmation: { cancelIcon: <svg data-custom-icon="" /> },
+          handler: () => {},
+        }}
+        rowData={{ id: "1" }}
+        onExecute={() => {}}
+        displayMode={displayMode}
+        classNames={classNames}
+      />
+    )
+
+    expect(
+      document.querySelector(".operation-heading .lucide-circle-ellipsis")
+    ).not.toBeNull()
+    expect(
+      document.querySelector('.confirm-action [aria-hidden="true"] .lucide-check')
+    ).not.toBeNull()
+    expect(
+      document.querySelector(
+        '.cancel-action [aria-hidden="true"] [data-custom-icon]'
+      )
+    ).not.toBeNull()
+  })
 })
 
 describe("DataTable part class overrides", () => {

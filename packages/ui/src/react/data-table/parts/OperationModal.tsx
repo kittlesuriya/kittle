@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, type ReactNode } from "react"
+import { Check, X } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -105,7 +106,6 @@ export function OperationModal<TData>({
   const isSheetMode = resolvedMode === "sheet"
   const OperationComponent = operation.component
   const hasComponent = Boolean(OperationComponent)
-  const needsConfirmation = Boolean(operation.confirmation)
   const titleText =
     typeof operation.modalTitle === "function"
       ? rowData
@@ -221,68 +221,69 @@ export function OperationModal<TData>({
     </OperationAnalyticsProvider>
   )
 
-  const confirmationBody = (confirmText: string, cancelText: string) => (
-    <>
-      {isSheetMode ? sheetHeader : dialogHeader}
-      <div
-        className={cn(
-          "px-4 py-5 text-sm text-muted-foreground sm:px-6 sm:py-6",
-          classNames?.operationModalBody
-        )}
+  const confirmationBody = (
+    confirmation: NonNullable<BaseOperationConfig<TData>["confirmation"]>
+  ) => {
+    const ConfirmIcon = getOperationIcon(modalType, Check)
+    const confirmIcon =
+      confirmation.confirmIcon === undefined ? (
+        <ConfirmIcon />
+      ) : (
+        confirmation.confirmIcon
+      )
+    const cancelIcon =
+      confirmation.cancelIcon === undefined ? <X /> : confirmation.cancelIcon
+    const Footer = isSheetMode ? SheetFooter : DialogFooter
+    const buttonWidth = isSheetMode ? "w-full sm:w-auto" : undefined
+    const cancelButton = (
+      <Button
+        className={cn(buttonWidth, classNames?.operationCancel)}
+        variant="secondary"
+        type="button"
+        onClick={isSheetMode ? handleClose : undefined}
       >
-        <p>{confirmationMessage}</p>
-      </div>
-      {isSheetMode ? (
-        <SheetFooter
+        {cancelIcon != null && <span aria-hidden="true">{cancelIcon}</span>}
+        {confirmation.cancelText ?? "Cancel"}
+      </Button>
+    )
+
+    return (
+      <>
+        {isSheetMode ? sheetHeader : dialogHeader}
+        <div
           className={cn(
-            "flex flex-col-reverse justify-end gap-2 px-4 py-4 sm:flex-row sm:px-6",
+            "px-4 py-5 text-sm text-muted-foreground sm:px-6 sm:py-6",
+            classNames?.operationModalBody
+          )}
+        >
+          <p>{confirmationMessage}</p>
+        </div>
+        <Footer
+          className={cn(
+            isSheetMode &&
+              "flex flex-col-reverse justify-end gap-2 px-4 py-4 sm:flex-row sm:px-6",
             classNames?.operationModalFooter
           )}
         >
-          <Button
-            className={cn("w-full sm:w-auto", classNames?.operationCancel)}
-            variant="secondary"
-            type="button"
-            onClick={handleClose}
-          >
-            {cancelText}
-          </Button>
-          <Button
-            variant="destructive"
-            className={cn("w-full sm:w-auto", classNames?.operationConfirm)}
-            type="button"
-            onClick={() => onExecute(rowData ?? undefined)}
-            disabled={isLoading}
-          >
-            {isLoading ? "Processing..." : confirmText}
-          </Button>
-        </SheetFooter>
-      ) : (
-        <DialogFooter className={classNames?.operationModalFooter}>
-          <DialogClose
-            render={
-              <Button
-                type="button"
-                variant="secondary"
-                className={classNames?.operationCancel}
-              >
-                {cancelText}
-              </Button>
-            }
-          />
+          {isSheetMode ? cancelButton : <DialogClose render={cancelButton} />}
           <Button
             type="button"
             variant="destructive"
-            className={classNames?.operationConfirm}
+            className={cn(buttonWidth, classNames?.operationConfirm)}
             onClick={() => onExecute(rowData ?? undefined)}
             disabled={isLoading}
           >
-            {isLoading ? "Processing..." : confirmText}
+            {confirmIcon != null && (
+              <span aria-hidden="true">{confirmIcon}</span>
+            )}
+            {isLoading
+              ? "Processing..."
+              : (confirmation.confirmText ?? "Confirm")}
           </Button>
-        </DialogFooter>
-      )}
-    </>
-  )
+        </Footer>
+      </>
+    )
+  }
 
   if (hasComponent && OperationComponent) {
     const componentContent = (
@@ -311,25 +312,9 @@ export function OperationModal<TData>({
   }
 
   // Support API-based or handler-based operations with confirmation
-  if (needsConfirmation && operation.confirmation) {
-    const { confirmation } = operation
-    return isSheetMode
-      ? renderSheet(
-          wrapWithAnalytics(
-            confirmationBody(
-              confirmation.confirmText ?? "Confirm",
-              confirmation.cancelText ?? "Cancel"
-            )
-          )
-        )
-      : renderDialog(
-          wrapWithAnalytics(
-            confirmationBody(
-              confirmation.confirmText ?? "Confirm",
-              confirmation.cancelText ?? "Cancel"
-            )
-          )
-        )
+  if (operation.confirmation) {
+    const content = wrapWithAnalytics(confirmationBody(operation.confirmation))
+    return isSheetMode ? renderSheet(content) : renderDialog(content)
   }
 
   return null

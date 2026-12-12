@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.9`
+- `kittle-ui` — `0.2.10`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -29,6 +29,14 @@ Package versions are currently maintained independently:
 ### Compatibility
 
 - Updated the `kittle-core` dependency to `^0.7.0`.
+
+## UI package `0.2.10` — 2026-12-12
+
+### Fixed
+
+- Built-in DataTable confirmations show an X next to Cancel and an
+  operation-specific icon next to Confirm in both sheets and dialogs.
+  Existing button labels carry through, and apps can override each footer icon.
 
 ## UI package `0.2.9` — 2026-12-12
 
