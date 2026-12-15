@@ -26,6 +26,7 @@ model, or HTTP client.
 - **UI primitives** — buttons, dialogs, sheets, inputs, selects, comboboxes,
   autocomplete, multi-select, cards, tabs, tables, feedback states, and more,
   styled with Tailwind CSS and Base UI.
+- **AccessTabs** — accessible tabs filtered by host-supplied effective grants.
 
 ## Requirements
 
@@ -95,6 +96,95 @@ export function App() {
   )
 }
 ```
+
+## AccessTabs
+
+`AccessTabs` is an application-agnostic presentation component; it does not
+fetch access/session data or resolve ABAC policies. Pass the server-computed
+`granularPermissions` map to filter tabs by module. For tabs with a `moduleKey`,
+that map is authoritative: a missing module entry denies access, `anyOf`
+requires at least one matching grant, and a present module entry allows access
+when `anyOf` is omitted (including an empty grant array). This matches
+module-level sidebar visibility. Conditional/row/field ABAC checks, route
+guards, and API authorization remain server/application responsibilities.
+
+Checks are applied in this order: module grants and `anyOf`, the optional
+runtime `ability.can(action, subject)` requirement, then the optional
+`canAccess(tab)` callback. The latter two can deny but never bypass a failed
+module check. Without an ability port, a tab requiring `permission` fails
+closed. CASL subjects may be shared by multiple modules, so use
+`moduleKey` + `granularPermissions` where module-level precision is needed.
+The component never interprets policy rules.
+
+```tsx
+import { AccessTabs } from "kittle-ui/react/ui/access-tabs"
+
+<AccessTabs
+  defaultValue="overview"
+  variant="line"
+  granularPermissions={session.granularPermissions}
+  tabs={[
+    {
+      value: "overview",
+      label: "Overview",
+      moduleKey: "tenant.reports",
+      content: <ReportsOverview />,
+    },
+    {
+      value: "exports",
+      label: "Exports",
+      moduleKey: "tenant.reports",
+      anyOf: ["export", "manage"],
+      content: <ReportExports />,
+    },
+  ]}
+/>
+```
+
+Use `accessBehavior="hide"` (default) to remove denied tabs, or `"disable"` to
+keep denied tabs visible but non-activatable. Explicitly disabled tabs are
+always shown when access allows, and are skipped during fallback selection.
+When `accessLoading` is true, only `loadingState` is rendered (or nothing), and
+no panel content mounts. Invalid/inaccessible selections fall back to the first
+accessible, enabled tab; controlled mode notifies `onValueChange` of the
+fallback from an effect. Tabs are ordered by `order` ascending, with input
+order preserved for ties and tabs without an order placed last.
+
+An empty tabs array renders `emptyState`; when tabs exist but none are
+selectable, `noAccessState` takes precedence and falls back to `emptyState`.
+Exactly one selectable tab renders its content directly without a tab bar.
+Panel mounting defaults to lazy (first render on activation); set
+`mountMode="eager"` to mount selectable panels initially, and `keepMounted` to
+retain previously visited panels while hidden.
+
+```tsx
+<AccessTabs
+  tabs={tabs}
+  canAccess={(tab) => tab.value !== "internal-preview"}
+  classNames={{
+    root: "mt-2",
+    list: "mb-6",
+    trigger: "gap-2",
+    triggerActive: "font-semibold",
+    triggerDisabled: "opacity-50",
+    icon: "size-4",
+    label: "leading-none",
+    badge: "ml-1",
+    panel: "space-y-6",
+    loading: "animate-pulse",
+    empty: "text-muted-foreground",
+    noAccess: "text-muted-foreground",
+  }}
+/>
+```
+
+`AccessTab` supports component or node icons, badges, tooltip/disabled
+descriptions, per-tab trigger/panel classes, ordering, module grants, and
+runtime ability requirements. Icons are decorative; labels remain the tab
+accessible names. Disabled explanations are exposed through the tooltip and
+title where possible. `className` styles the root, `classNames` overrides
+internal slots, and per-tab class names apply last. Base UI provides tablist,
+tab, tabpanel, and keyboard semantics; denied panels never mount.
 
 ## Styling
 
