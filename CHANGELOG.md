@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.2.13`
+- `kittle-ui` — `0.3.1`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -31,6 +31,23 @@ Package versions are currently maintained independently:
 - Updated the `kittle-core` dependency to `^0.7.0`.
 
 ## [Unreleased]
+
+## UI package `0.3.1` — 2026-12-16
+
+### Fixed
+
+- DataTable columns with `pin: "right"` now pin immediately. Set
+  `pinMode: "scroll"` to keep a right-pinned column in its configured order
+  until it reaches the edge.
+- Pinned columns work with blank headers. When there isn't room for every pin,
+  the rightmost pins, including Actions, take priority.
+- Pinned stacks show a single soft shadow with no hard divider, only when
+  there is more content to scroll on that side.
+
+### Added
+
+- Use `classNames.pinnedCell` to style pinned cells and `classNames.pinnedEdge`
+  to customize the edge shadow. Use `pinnedEdge: "after:shadow-none"` to hide it.
 
 ## UI package `0.2.13` — 2026-12-12
 

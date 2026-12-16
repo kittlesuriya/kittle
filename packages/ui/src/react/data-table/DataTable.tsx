@@ -68,6 +68,18 @@ interface RowWithId {
   [key: string]: unknown
 }
 
+// Match TanStack's generated IDs: accessor keys containing dots are normalized
+// to underscores, and a string header is the fallback ID when no key is set.
+function getColumnId<TData extends RowWithId>(
+  column: ColumnConfig<TData>
+): string | undefined {
+  return (
+    column.id ??
+    column.accessorKey?.replace(/\./g, "_") ??
+    (typeof column.header === "string" ? column.header : undefined)
+  )
+}
+
 function filterExportsByAbility<TData extends RowWithId>(
   exportsConfig: ExportsConfig<TData> | undefined,
   ability: AbilityLike,
@@ -184,6 +196,7 @@ export function DataTable<TData extends RowWithId>({
           hasExplicitGroupHeader,
         },
         columns: group.columns.map((col: ColumnConfig<TData>) => {
+          const pin = col.pin ?? col.meta?.pin
           const rawHeader =
             typeof col.header === "string"
               ? col.header
@@ -196,8 +209,11 @@ export function DataTable<TData extends RowWithId>({
                 : toSentenceCase(rawHeader),
             meta: {
               ...(col.meta ?? {}),
-              pin: col.pin ?? col.meta?.pin,
-              pinMode: col.pinMode ?? col.meta?.pinMode ?? "scroll",
+              pin,
+              pinMode:
+                col.pinMode ??
+                col.meta?.pinMode ??
+                (pin === "right" ? "fixed" : "scroll"),
               // Explicit sizing only — TanStack resolves `columnDef.size` to a
               // 150px default, which must not be treated as an explicit width.
               size: col.size ?? col.meta?.size,
@@ -258,53 +274,54 @@ export function DataTable<TData extends RowWithId>({
     const ids: string[] = []
     normalizedColumnGroups.forEach((group) => {
       group.columns.forEach((col) => {
-        const id = col.id ?? col.accessorKey
+        const id = getColumnId(col)
         if (id) ids.push(id)
       })
     })
     return ids
   }, [normalizedColumnGroups])
 
-  const { pins, fixedPins } = useMemo(() => {
+  // Config owns pinning. Derive TanStack's order and the sticky offsets together
+  // so older saved table state can't place a scroll pin in a fixed stack.
+  const { pins, columnPinning } = useMemo(() => {
     const pins = new Map<string, ColumnPin>()
-    const fixedPins: Record<string, "left" | "right" | undefined> =
-      Object.create(null) as Record<string, "left" | "right" | undefined>
+    const columnPinning = { start: [] as string[], end: [] as string[] }
     for (const group of normalizedColumnGroups) {
       for (const column of group.columns) {
-        const id = column.id ?? column.accessorKey
+        const id = getColumnId(column)
         const side = column.meta?.pin
         if (!id || (side !== "left" && side !== "right")) continue
         const fixed = column.meta?.pinMode === "fixed"
         pins.set(id, { side, fixed })
-        if (fixed) fixedPins[id] = side
+        if (fixed) columnPinning[side === "left" ? "start" : "end"].push(id)
       }
     }
-    return { pins, fixedPins }
+    return { pins, columnPinning }
   }, [normalizedColumnGroups])
 
   const defaultHiddenColumnIds = useMemo(() => {
     const ids = new Set<string>()
-    columnsConfig.forEach((group) => {
+    normalizedColumnGroups.forEach((group) => {
       group.columns.forEach((col) => {
         if (!col.defaultHidden) return
-        const id = col.id ?? col.accessorKey
+        const id = getColumnId(col)
         if (id) ids.add(id)
       })
     })
     return ids
-  }, [columnsConfig])
+  }, [normalizedColumnGroups])
 
   const nonHideableColumnIds = useMemo(() => {
     const ids = new Set<string>()
-    columnsConfig.forEach((group) => {
+    normalizedColumnGroups.forEach((group) => {
       group.columns.forEach((col) => {
         if (col.enableHiding !== false) return
-        const id = col.id ?? col.accessorKey
+        const id = getColumnId(col)
         if (id) ids.add(id)
       })
     })
     return ids
-  }, [columnsConfig])
+  }, [normalizedColumnGroups])
 
   // Table state management
   const {
@@ -313,7 +330,6 @@ export function DataTable<TData extends RowWithId>({
     setSorting,
     setColumnVisibility,
     setColumnOrder,
-    setColumnPinning,
     setFilters,
     setTableState,
   } = useTableQueryState(
@@ -321,8 +337,7 @@ export function DataTable<TData extends RowWithId>({
     leafColumnIds,
     initialFilters,
     initialSorting,
-    defaultHiddenColumnIds,
-    fixedPins
+    defaultHiddenColumnIds
   )
 
   const {
@@ -330,7 +345,6 @@ export function DataTable<TData extends RowWithId>({
     sorting,
     columnVisibility,
     columnOrder,
-    columnPinning,
     filters,
   } = tableState
   const [tableElement, setTableElement] = useState<HTMLTableElement | null>(null)
@@ -621,7 +635,6 @@ export function DataTable<TData extends RowWithId>({
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
     onColumnOrderChange: setColumnOrder,
-    onColumnPinningChange: setColumnPinning,
   })
 
   const handleColumnReorder = useColumnReorder(
@@ -728,10 +741,7 @@ export function DataTable<TData extends RowWithId>({
             columnVisibility: {},
             columnOrder: [],
             filters: initialFilters ?? {},
-            columnPinning: {
-              start: leafColumnIds.filter((id) => fixedPins[id] === "left"),
-              end: leafColumnIds.filter((id) => fixedPins[id] === "right"),
-            },
+            columnPinning: { start: [], end: [] },
           })
           queueMicrotask(() => refresh())
         }}

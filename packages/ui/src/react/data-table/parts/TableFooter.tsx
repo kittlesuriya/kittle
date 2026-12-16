@@ -10,11 +10,15 @@ import {
   PINNED_FOOTER_SURFACE,
   PinnedOffsetsContext,
   pinnedCellStyle,
+  pinnedEdgeClass,
 } from "../pinnedOffsets"
 
 interface TableFooterProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData>
-  classNames?: Pick<DataTableClassNames, "footer" | "footerCell">
+  classNames?: Pick<
+    DataTableClassNames,
+    "footer" | "footerCell" | "pinnedCell" | "pinnedEdge"
+  >
 }
 
 export function sumValues(values: unknown[]): string {
@@ -74,7 +78,8 @@ export function TableFooter<TData extends RowData>({
                   ...(explicitMinSize && { minWidth: `${explicitMinSize}px` }),
                 }
               : undefined
-          const pinningStyle = pinnedCellStyle(pinnedOffsets.get(col.id), 1)
+          const pin = pinnedOffsets.get(col.id)
+          const pinningStyle = pinnedCellStyle(pin, 1)
           const aggregate = meta?.aggregate
 
           let content: React.ReactNode = null
@@ -105,6 +110,9 @@ export function TableFooter<TData extends RowData>({
               className={cn(
                 `px-3 py-3 whitespace-nowrap text-sm font-semibold ${tdClass}`,
                 pinningStyle && PINNED_FOOTER_SURFACE,
+                pinningStyle && classNames?.pinnedCell,
+                pinnedEdgeClass(pin),
+                pin?.boundary && classNames?.pinnedEdge,
                 classNames?.footerCell
               )}
             >

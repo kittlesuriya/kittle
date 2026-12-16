@@ -22,28 +22,29 @@ export const PinnedOffsetsContext = createContext<PinnedCells>(EMPTY_CELLS)
 
 // Paint the same section tint over an opaque base. The inset layer is below
 // content and cannot show the cells sliding underneath.
-// Paint the divider above that tint so it stays visible on dark headers too.
-const PINNED_EDGE =
-  "after:pointer-events-none after:absolute after:inset-0 after:z-10 after:content-[''] after:[box-shadow:var(--kittle-pinned-edge-shadow,none)]"
-
 export const PINNED_HEADER_SURFACE =
-  `bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-secondary/10 dark:before:bg-muted ${PINNED_EDGE}`
+  "bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-secondary/10 dark:before:bg-muted"
 export const PINNED_FOOTER_SURFACE =
-  `bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-muted/50 ${PINNED_EDGE}`
+  "bg-card before:absolute before:inset-0 before:-z-10 before:pointer-events-none before:content-[''] before:bg-muted/50"
 export const PINNED_BODY_SURFACE =
-  `bg-card before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:content-[''] before:transition-colors before:duration-150 group-hover:before:bg-accent/50 ${PINNED_EDGE}`
+  "bg-card before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:content-[''] before:transition-colors before:duration-150 group-hover:before:bg-accent/50"
 
-type PinnedCellStyle = CSSProperties & {
-  "--kittle-pinned-edge-shadow"?: string
+const PINNED_EDGE =
+  "after:pointer-events-none after:absolute after:inset-0 after:z-10 after:content-['']"
+
+export function pinnedEdgeClass(cell: PinnedCell | undefined): string | undefined {
+  if (!cell?.boundary) return undefined
+  const shadow = cell.side === "left"
+    ? "after:shadow-[inset_-7px_0_8px_-7px_color-mix(in_oklab,var(--color-foreground,currentColor)_24%,transparent)]"
+    : "after:shadow-[inset_7px_0_8px_-7px_color-mix(in_oklab,var(--color-foreground,currentColor)_24%,transparent)]"
+  return `${PINNED_EDGE} ${shadow}`
 }
 
 export function pinnedCellStyle(
   cell: PinnedCell | undefined,
   zIndex: number
-): PinnedCellStyle | undefined {
+): CSSProperties | undefined {
   if (!cell) return undefined
-  const direction = cell.side === "left" ? "-" : ""
-  const ink = "var(--color-foreground, currentColor)"
   return {
     position: "sticky",
     // Scroll pins move left with the content until they reach their target.
@@ -51,9 +52,6 @@ export function pinnedCellStyle(
     // so CSS can hold it there after the natural column moves farther left.
     [cell.fixed && cell.side === "right" ? "right" : "left"]: cell.offset,
     zIndex,
-    "--kittle-pinned-edge-shadow": cell.boundary
-      ? `inset ${direction}1px 0 color-mix(in oklab, ${ink} 24%, transparent), inset ${direction}7px 0 8px -7px color-mix(in oklab, ${ink} 32%, transparent)`
-      : undefined,
   }
 }
 
@@ -116,47 +114,86 @@ export function usePinnedColumnOffsets(
     const update = () => {
       const next = new Map<string, PinnedCell>()
       const viewportWidth = viewport.clientWidth
+      const maxScroll = viewport.scrollWidth - viewportWidth
+      const scrollLeft = viewport.scrollLeft
       const tableLeft =
         table.getBoundingClientRect().left -
         viewport.getBoundingClientRect().left -
         viewport.clientLeft
 
-      for (const side of ["left", "right"] as const) {
-        const order = side === "left" ? columns : [...columns].reverse()
-        let occupied = 0
-        let boundary: PinnedCell | undefined
+      const orders = { left: columns, right: [...columns].reverse() }
+      const occupied = { left: 0, right: 0 }
+      const boundaries: Partial<Record<ColumnPin["side"], PinnedCell>> = {}
+      const addPins = (side: ColumnPin["side"], fixed: boolean) => {
+        const order = orders[side]
         for (const column of order) {
           const pin = pins.get(column.id)
-          if (pin?.side !== side) continue
+          if (pin?.side !== side || pin.fixed !== fixed) continue
           const target =
-            side === "left" ? occupied : viewportWidth - occupied - column.width
-          const naturalLeft = tableLeft + column.start
-          if (!pin.fixed) {
+            side === "left"
+              ? occupied.left
+              : viewportWidth - occupied.right - column.width
+          if (!fixed) {
+            const naturalLeft = tableLeft + column.start
             if (naturalLeft > target + EDGE_TOLERANCE) continue
-            // Right-side columns outside the initial viewport must first
-            // arrive naturally. Columns already in view never jump on load.
+            // An opt-in right scroll pin waits until it reaches its slot.
             if (
               side === "right" &&
-              (viewport.scrollLeft <= 0 ||
-                naturalLeft + viewport.scrollLeft < target - EDGE_TOLERANCE)
+              (scrollLeft <= 0 ||
+                naturalLeft + scrollLeft < target - EDGE_TOLERANCE)
             ) continue
           }
-          boundary = {
+          if (
+            viewportWidth > 0 &&
+            occupied.left + occupied.right + column.width >
+              viewportWidth + EDGE_TOLERANCE
+          ) {
+            // Keep fixed pins contiguous from the outer edge.
+            if (fixed) break
+            continue
+          }
+          const cell = {
             ...pin,
-            offset: pin.fixed && side === "right" ? occupied : target,
+            offset: fixed && side === "right" ? occupied.right : target,
             boundary: false,
           }
-          next.set(column.id, boundary)
-          occupied += column.width
+          next.set(column.id, cell)
+          boundaries[side] = cell
+          occupied[side] += column.width
         }
-        if (boundary) boundary.boundary = true
+      }
+      // Give fixed right pins (including Actions) first claim on narrow tables.
+      addPins("right", true)
+      addPins("left", true)
+      addPins("left", false)
+      addPins("right", false)
+      if (
+        maxScroll > EDGE_TOLERANCE &&
+        viewportWidth - occupied.left - occupied.right > EDGE_TOLERANCE
+      ) {
+        if (boundaries.left) {
+          boundaries.left.boundary = scrollLeft > EDGE_TOLERANCE
+        }
+        if (boundaries.right) {
+          boundaries.right.boundary = scrollLeft < maxScroll - EDGE_TOLERANCE
+        }
       }
 
       setCells((previous) => (sameCells(previous, next) ? previous : next))
     }
 
-    const leafCells = () =>
-      Array.from(table.querySelectorAll<HTMLElement>(LEAF_CELLS))
+    const leafCells = () => {
+      const headers = Array.from(table.querySelectorAll<HTMLElement>(LEAF_CELLS))
+      if (headers.length) return headers
+      // All labels may intentionally be blank, leaving no rendered thead.
+      // Use the first body row for natural leaf widths without adding markup.
+      const firstBodyRow = table.querySelector("tbody tr")
+      return firstBodyRow
+        ? Array.from(
+            firstBodyRow.querySelectorAll<HTMLElement>("td[data-column-id]")
+          )
+        : []
+    }
     const measure = () => {
       // Read rendered widths in DOM order. Unlike a sticky cell's bounding
       // position, its width tracks natural table layout as the user scrolls.
@@ -181,14 +218,21 @@ export function usePinnedColumnOffsets(
       resize?.disconnect()
       resize?.observe(viewport)
       for (const cell of leafCells()) resize?.observe(cell)
+      mutation.disconnect()
+      mutation.observe(table, { childList: true })
+      if (table.tHead) {
+        mutation.observe(table.tHead, { childList: true, subtree: true })
+      }
+      const body = table.tBodies[0]
+      if (body && !table.querySelector(LEAF_CELLS)) {
+        mutation.observe(body, { childList: true })
+        const row = body.rows[0]
+        if (row) mutation.observe(row, { childList: true })
+      }
       measure()
     }
-    observe()
-    // Header elements can be replaced when visibility/order/grouping changes.
     const mutation = new MutationObserver(observe)
-    if (table.tHead) {
-      mutation.observe(table.tHead, { childList: true, subtree: true })
-    }
+    observe()
     viewport.addEventListener("scroll", update, { passive: true })
     return () => {
       viewport.removeEventListener("scroll", update)

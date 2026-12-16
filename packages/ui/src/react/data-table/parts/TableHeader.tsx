@@ -36,6 +36,7 @@ import {
   PinnedOffsetsContext,
   pinnedCellStyle,
   pinnedHeader,
+  pinnedEdgeClass,
 } from "../pinnedOffsets"
 
 /**
@@ -72,6 +73,7 @@ interface HeaderCellProps<TData extends RowData> {
   className?: string
   handleClassName?: string
   pinningStyle?: React.CSSProperties
+  pinningClassName?: string
 }
 
 /** Left half of the target => insert before, right half => insert after. */
@@ -95,6 +97,7 @@ function HeaderCell<TData extends RowData>({
   className,
   handleClassName,
   pinningStyle,
+  pinningClassName,
 }: HeaderCellProps<TData>) {
   const { attributes, listeners, setNodeRef, isDragging } = useSortable({
     id: header.column.id,
@@ -169,7 +172,7 @@ function HeaderCell<TData extends RowData>({
         `relative px-3 py-3.5 text-xs font-semibold uppercase tracking-wide text-table-heading whitespace-nowrap ${thClass} ${
           dragging ? "opacity-60" : ""
         }`,
-        pinningStyle && PINNED_HEADER_SURFACE,
+        pinningClassName,
         className
       )}
     >
@@ -378,6 +381,14 @@ export function TableHeader<TData extends RowData>({
                             .map((leaf) => leaf.column.id)
                         )
                     const pinningStyle = pinnedCellStyle(pin, 2)
+                    const pinningClassName = pin
+                      ? cn(
+                          PINNED_HEADER_SURFACE,
+                          classNames?.pinnedCell,
+                          pinnedEdgeClass(pin),
+                          pin.boundary && classNames?.pinnedEdge
+                        )
+                      : undefined
                     if (header.isPlaceholder) {
                       return (
                         <th
@@ -388,7 +399,7 @@ export function TableHeader<TData extends RowData>({
                           style={pinningStyle}
                           className={cn(
                             "px-3 py-3",
-                            pinningStyle && PINNED_HEADER_SURFACE,
+                            pinningClassName,
                             classNames?.headerCell
                           )}
                         />
@@ -417,6 +428,7 @@ export function TableHeader<TData extends RowData>({
                         isDraggingSource={activeId === header.column.id}
                         className={classNames?.headerCell}
                         pinningStyle={pinningStyle}
+                        pinningClassName={pinningClassName}
                         handleClassName={
                           reorderHandleClassName ??
                           classNames?.headerReorderHandle

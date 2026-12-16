@@ -141,7 +141,7 @@ export interface ColumnConfig<TData extends RowData> {
   minSize?: number
   /** Keep this column at the selected edge while horizontally scrolling. */
   pin?: "left" | "right"
-  /** Defaults to "scroll", which preserves column order until the pin reaches its edge. */
+  /** Defaults to "fixed" on the right and "scroll" on the left. Scroll pins keep their column order. */
   pinMode?: "scroll" | "fixed"
   headerClassName?: string
   cellClassName?: string
@@ -207,6 +207,14 @@ export interface DataTableClassNames {
   header?: string
   headerRow?: string
   headerCell?: string
+  /** Applied to pinned header/body/footer cells. */
+  pinnedCell?: string
+  /**
+   * Applied to the innermost pinned edge cell when its shadow is visible.
+   * Add `after:*` utilities to style the edge overlay, or `after:shadow-none`
+   * to remove the default shadow.
+   */
+  pinnedEdge?: string
   headerReorderHandle?: string
   body?: string
   row?: string
@@ -492,7 +500,12 @@ export interface TableHeaderProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData>
   classNames?: Pick<
     DataTableClassNames,
-    "header" | "headerRow" | "headerCell" | "headerReorderHandle"
+    | "header"
+    | "headerRow"
+    | "headerCell"
+    | "headerReorderHandle"
+    | "pinnedCell"
+    | "pinnedEdge"
   >
   /** When false, the reorder grip is not rendered. Defaults to true. */
   allowColumnReorder?: boolean
@@ -507,7 +520,10 @@ export interface TableHeaderProps<TData extends RowData> {
 
 export interface TableBodyProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData>
-  classNames?: Pick<DataTableClassNames, "body" | "row" | "cell">
+  classNames?: Pick<
+    DataTableClassNames,
+    "body" | "row" | "cell" | "pinnedCell" | "pinnedEdge"
+  >
 }
 
 export interface TablePaginationProps<TData extends RowData> {

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
 import { DEFAULT_UI_RUNTIME, UiRuntimeProvider } from "../../core/runtime"
+import { buildStorageKey } from "../../core/table/buildStorageKey"
 import type {
   ColumnGroup,
   DataTableFilterContext,
@@ -312,9 +313,6 @@ describe("DataTable styling integration", () => {
 })
 
 describe("DataTable responsive defaults", () => {
-  const edgeShadow = (cell: HTMLTableCellElement) =>
-    cell.style.getPropertyValue("--kittle-pinned-edge-shadow")
-
   it("collapses the add-button label below sm while keeping its accessible name", () => {
     const container = renderTable(undefined, undefined, {
       add: { label: "Add Coupon", handler: () => {} },
@@ -445,10 +443,6 @@ describe("DataTable responsive defaults", () => {
       expect(first.style.left).toBe("0px")
       expect(second.style.left).toBe("120px")
       expect(secondBody.style.left).toBe("120px")
-      expect(edgeShadow(first)).toBe("")
-      for (const cell of [second, secondBody]) {
-        expect(edgeShadow(cell)).toMatch(/^inset -1px /)
-      }
       // Measured offsets never fabricate a width.
       expect(second.style.width).toBe("")
     } finally {
@@ -502,10 +496,150 @@ describe("DataTable responsive defaults", () => {
     ])
   })
 
+  it("pins right columns and actions together before horizontal scrolling", () => {
+    const clientWidth = vi
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockReturnValue(400)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return DOMRect.fromRect({
+          width: this.dataset.columnId === "actions" ? 50 : 100,
+        })
+      })
+
+    try {
+      const container = renderTable(
+        undefined,
+        undefined,
+        { view: { handler: vi.fn() } },
+        [{
+          columns: [
+            { id: "status", header: "Status", pin: "right" },
+            { accessorKey: "name" },
+            { id: "amount", header: "Amount", pin: "right" },
+          ],
+        }]
+      )
+      const table = container.querySelector("table")!
+      expect(table.parentElement?.scrollLeft).toBe(0)
+      for (const cells of [
+        table.tHead!.rows[0]!.cells,
+        table.tBodies[0]!.rows[0]!.cells,
+      ]) {
+        const orderedCells = Array.from(cells)
+        expect(orderedCells.map((cell) => cell.dataset.columnId)).toEqual([
+          "name",
+          "status",
+          "amount",
+          "actions",
+        ])
+        const pinnedCells = orderedCells.slice(1)
+        expect(pinnedCells.map((cell) => cell.style.position)).toEqual([
+          "sticky",
+          "sticky",
+          "sticky",
+        ])
+        expect(pinnedCells.map((cell) => cell.style.right)).toEqual([
+          "150px",
+          "50px",
+          "0px",
+        ])
+      }
+    } finally {
+      rect.mockRestore()
+      clientWidth.mockRestore()
+    }
+  })
+
+  it("uses the configured pin mode ahead of stale saved fixed pins", () => {
+    localStorage.setItem(
+      buildStorageKey("Items", "styling-test"),
+      JSON.stringify({ columnPinning: { start: [], end: ["status"] } })
+    )
+    const container = renderTable(undefined, undefined, undefined, [
+      {
+        columns: [
+          { id: "status", header: "Status", pin: "right", pinMode: "scroll" },
+          { accessorKey: "name" },
+        ],
+      },
+    ])
+    const headers = Array.from(
+      container.querySelectorAll<HTMLTableCellElement>("thead th")
+    )
+    expect(headers.map((header) => header.dataset.columnId)).toEqual([
+      "status",
+      "name",
+    ])
+    expect(headers[0]?.style.position).toBe("")
+  })
+
+  it("keeps Actions reachable when both fixed pin stacks are too wide", () => {
+    const clientWidth = vi
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockReturnValue(180)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return DOMRect.fromRect({
+          width: this.dataset.columnId === "actions" ? 50 : 100,
+        })
+      })
+
+    try {
+      const container = renderTable(
+        undefined,
+        undefined,
+        { view: { handler: vi.fn() } },
+        [{
+          columns: [
+            { accessorKey: "name", pin: "left", pinMode: "fixed" },
+            { id: "status", header: "Status", pin: "right" },
+          ],
+        }]
+      )
+      const body = container.querySelector("tbody")!
+      const name = body.querySelector<HTMLTableCellElement>(
+        '[data-column-id="name"]'
+      )!
+      const status = body.querySelector<HTMLTableCellElement>(
+        '[data-column-id="status"]'
+      )!
+      const actions = body.querySelector<HTMLTableCellElement>(
+        '[data-column-id="actions"]'
+      )!
+      expect(actions.style.right).toBe("0px")
+      expect(status.style.right).toBe("50px")
+      expect(name.style.position).toBe("")
+    } finally {
+      rect.mockRestore()
+      clientWidth.mockRestore()
+    }
+  })
+
+  it("pins body columns when every header label is blank", () => {
+    const container = renderTable(undefined, undefined, undefined, [{
+      columns: [
+        { accessorKey: "name", header: "" },
+        { id: "status", header: "", pin: "right" },
+      ],
+    }])
+    expect(container.querySelector("thead th")).toBeNull()
+    const cell = container.querySelector<HTMLTableCellElement>(
+      'tbody td[data-column-id="status"]'
+    )!
+    expect(cell.style.position).toBe("sticky")
+    expect(cell.style.right).toBe("0px")
+  })
+
   it("sticks and releases a scroll pin on either edge without reordering", () => {
     const clientWidth = vi
       .spyOn(Element.prototype, "clientWidth", "get")
       .mockReturnValue(300)
+    const scrollWidth = vi
+      .spyOn(Element.prototype, "scrollWidth", "get")
+      .mockReturnValue(550)
     const rect = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: HTMLElement) {
@@ -518,7 +652,7 @@ describe("DataTable responsive defaults", () => {
 
     try {
       const container = renderTable(
-        undefined,
+        { pinnedEdge: "custom-pin-edge" },
         undefined,
         { view: { handler: vi.fn() } },
         [{
@@ -526,7 +660,7 @@ describe("DataTable responsive defaults", () => {
             { accessorKey: "name" },
             { id: "left", header: "Left", pin: "left" },
             { id: "middle", header: "Middle" },
-            { id: "right", header: "Right", pin: "right" },
+            { id: "right", header: "Right", pin: "right", pinMode: "scroll" },
             { id: "last", header: "Last" },
           ],
         }]
@@ -550,21 +684,111 @@ describe("DataTable responsive defaults", () => {
 
       expect(left.style.position).toBe("")
       expect(right.style.position).toBe("")
-      expect(edgeShadow(actions)).toMatch(/^inset 1px /)
+      expect(actions.classList.contains("custom-pin-edge")).toBe(true)
       scrollTo(110)
       expect(left.style.left).toBe("0px")
-      expect(edgeShadow(left)).toMatch(/^inset -1px /)
+      expect(left.classList.contains("custom-pin-edge")).toBe(true)
       expect(right.style.position).toBe("")
       scrollTo(155)
       expect(right.style.left).toBe("150px")
-      expect(edgeShadow(right)).toMatch(/^inset 1px /)
-      expect(edgeShadow(actions)).toBe("")
+      expect(right.classList.contains("custom-pin-edge")).toBe(true)
+      expect(actions.classList.contains("custom-pin-edge")).toBe(false)
       scrollTo(0)
       expect(left.style.position).toBe("")
       expect(right.style.position).toBe("")
-      expect(edgeShadow(actions)).toMatch(/^inset 1px /)
+      expect(actions.classList.contains("custom-pin-edge")).toBe(true)
     } finally {
       rect.mockRestore()
+      scrollWidth.mockRestore()
+      clientWidth.mockRestore()
+    }
+  })
+
+  it("applies customizable pin edge classes only where the table is scrolled under a pin", () => {
+    let viewportWidth = 650
+    const clientWidth = vi
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockImplementation(() => viewportWidth)
+    const scrollWidth = vi
+      .spyOn(Element.prototype, "scrollWidth", "get")
+      .mockReturnValue(650)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.tagName === "TABLE") {
+          return DOMRect.fromRect({
+            x: -(this.parentElement?.scrollLeft ?? 0),
+            width: 650,
+          })
+        }
+        return DOMRect.fromRect({
+          width: this.dataset.columnId === "actions" ? 50 : 100,
+        })
+      })
+
+    try {
+      const container = renderTable(
+        {
+          pinnedCell: "custom-pin-cell",
+          pinnedEdge: "custom-pin-edge after:shadow-none",
+        },
+        undefined,
+        { view: { handler: vi.fn() } },
+        [
+          {
+            columns: [
+              { accessorKey: "name", pin: "left", pinMode: "fixed" },
+              { id: "one", header: "One" },
+              { id: "two", header: "Two" },
+              { id: "three", header: "Three" },
+              { id: "status", header: "Status", pin: "right" },
+              { id: "amount", header: "Amount", pin: "right", aggregate: "sum" },
+            ],
+          },
+        ]
+      )
+      const table = container.querySelector("table")!
+      const viewport = table.parentElement!
+      const scrollTo = (left: number) => {
+        act(() => {
+          viewport.scrollLeft = left
+          viewport.dispatchEvent(new Event("scroll"))
+        })
+      }
+      const expectEdges = (ids: string[]) => {
+        for (const selector of ["thead", "tbody", "tfoot"]) {
+          const cells = Array.from(
+            table.querySelectorAll(`${selector} .custom-pin-edge`)
+          )
+          expect(cells.map((cell) => cell.getAttribute("data-column-id"))).toEqual(
+            ids
+          )
+          for (const cell of cells) {
+            expect(cell.classList.contains("after:shadow-none")).toBe(true)
+            expect(
+              Array.from(cell.classList).some((name) =>
+                name.startsWith("after:shadow-[")
+              )
+            ).toBe(false)
+          }
+        }
+      }
+
+      expectEdges([])
+      const pinnedCells = table.tBodies[0]!.querySelectorAll(".custom-pin-cell")
+      expect(
+        Array.from(pinnedCells, (cell) => cell.getAttribute("data-column-id"))
+      ).toEqual(["name", "status", "amount", "actions"])
+      viewportWidth = 400
+      scrollTo(0)
+      expectEdges(["status"])
+      scrollTo(125)
+      expectEdges(["name", "status"])
+      scrollTo(250)
+      expectEdges(["name"])
+    } finally {
+      rect.mockRestore()
+      scrollWidth.mockRestore()
       clientWidth.mockRestore()
     }
   })
@@ -585,7 +809,6 @@ describe("DataTable responsive defaults", () => {
     expect(footerCell.style.position).toBe("sticky")
     expect(footerCell.classList.contains("bg-card")).toBe(true)
     expect(footerCell.classList.contains("before:bg-muted/50")).toBe(true)
-    expect(edgeShadow(footerCell)).toMatch(/^inset -1px /)
     expect(footerCell.style.background).toBe("")
   })
 
@@ -599,10 +822,6 @@ describe("DataTable responsive defaults", () => {
     expect(actionsHeader.style.right).toBe("0px")
     expect(actionsHeader.style.width).toBe("50px")
     expect(actionsHeader.classList.contains("bg-card")).toBe(true)
-    expect(actionsHeader.className).toContain(
-      "after:[box-shadow:var(--kittle-pinned-edge-shadow,none)]"
-    )
-    expect(edgeShadow(actionsHeader)).toMatch(/^inset 1px /)
 
     container = renderTable(
       undefined,

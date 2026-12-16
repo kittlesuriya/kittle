@@ -8,6 +8,7 @@ import {
   PINNED_BODY_SURFACE,
   PinnedOffsetsContext,
   pinnedCellStyle,
+  pinnedEdgeClass,
 } from "../pinnedOffsets"
 
 /**
@@ -75,7 +76,8 @@ export function TableBody<TData extends RowData>({
                   ...(explicitMinSize && { minWidth: `${explicitMinSize}px` }),
                 }
               : undefined
-            const pinningStyle = pinnedCellStyle(pinnedOffsets.get(cell.column.id), 1)
+            const pin = pinnedOffsets.get(cell.column.id)
+            const pinningStyle = pinnedCellStyle(pin, 1)
             const isWrap = Boolean(
               meta?.wrap || meta?.tdClass?.includes("whitespace-")
             )
@@ -87,6 +89,9 @@ export function TableBody<TData extends RowData>({
                 className={cn(
                   `px-3 py-1 ${isWrap ? "whitespace-normal" : "whitespace-nowrap"} text-sm text-foreground ${tdClass}`,
                   pinningStyle && PINNED_BODY_SURFACE,
+                  pinningStyle && classNames?.pinnedCell,
+                  pinnedEdgeClass(pin),
+                  pin?.boundary && classNames?.pinnedEdge,
                   classNames?.cell
                 )}
               >
