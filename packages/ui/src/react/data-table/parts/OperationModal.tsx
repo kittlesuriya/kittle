@@ -171,7 +171,10 @@ export function OperationModal<TData>({
       <div className="flex-1">
         <DialogTitle
           id={titleId}
-          className={cn("text-lg font-bold", classNames?.operationModalTitle)}
+          className={cn(
+            "font-heading text-lg font-bold",
+            classNames?.operationModalTitle
+          )}
         >
           {titleText}
         </DialogTitle>
@@ -200,7 +203,7 @@ export function OperationModal<TData>({
         <SheetTitle
           id={titleId}
           className={cn(
-            "text-xl font-bold sm:text-2xl",
+            "font-heading text-xl font-bold",
             classNames?.operationModalTitle
           )}
         >

@@ -141,8 +141,7 @@ function HeaderCell<TData extends RowData>({
       : align === "center"
         ? "justify-center"
         : "justify-start"
-  const explicitSize =
-    typeof meta?.size === "number" ? meta.size : undefined
+  const explicitSize = typeof meta?.size === "number" ? meta.size : undefined
   const explicitMinSize =
     typeof meta?.minSize === "number" ? meta.minSize : undefined
   const widthStyle: React.CSSProperties | undefined =
@@ -217,7 +216,7 @@ function HeaderCell<TData extends RowData>({
                 <span
                   role="img"
                   aria-label={`Sort priority ${sortIndex + 1}`}
-                  className="ml-0.5 inline-flex h-3.5 min-w-3.5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold leading-none text-primary-foreground"
+                  className="ml-0.5 inline-flex h-3.5 min-w-3.5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-none text-primary-foreground"
                 >
                   {sortIndex + 1}
                 </span>
@@ -376,7 +375,8 @@ export function TableHeader<TData extends RowData>({
                       ? pinnedOffsets.get(header.column.id)
                       : pinnedHeader(
                           pinnedOffsets,
-                          header.getLeafHeaders()
+                          header
+                            .getLeafHeaders()
                             .filter((leaf) => leaf.subHeaders.length === 0)
                             .map((leaf) => leaf.column.id)
                         )

@@ -63,7 +63,7 @@ export function EmptyState({
       </div>
       <h3
         className={cn(
-          "text-lg font-semibold text-foreground mb-2",
+          "font-heading text-lg font-semibold text-foreground mb-2",
           classNames?.title
         )}
       >

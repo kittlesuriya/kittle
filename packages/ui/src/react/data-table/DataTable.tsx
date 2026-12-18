@@ -340,14 +340,11 @@ export function DataTable<TData extends RowWithId>({
     defaultHiddenColumnIds
   )
 
-  const {
-    pagination,
-    sorting,
-    columnVisibility,
-    columnOrder,
-    filters,
-  } = tableState
-  const [tableElement, setTableElement] = useState<HTMLTableElement | null>(null)
+  const { pagination, sorting, columnVisibility, columnOrder, filters } =
+    tableState
+  const [tableElement, setTableElement] = useState<HTMLTableElement | null>(
+    null
+  )
   const pinnedOffsets = usePinnedColumnOffsets(tableElement, pins)
   const hasActiveFilters = useMemo(
     () =>
@@ -822,7 +819,7 @@ export function DataTable<TData extends RowWithId>({
           >
             <h2
               className={cn(
-                "flex min-w-0 flex-wrap items-center gap-2 text-lg sm:text-2xl font-semibold text-table-heading",
+                "font-heading flex min-w-0 flex-wrap items-center gap-2 text-lg sm:text-xl font-semibold text-table-heading",
                 classNames?.title
               )}
             >

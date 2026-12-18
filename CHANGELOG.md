@@ -12,7 +12,7 @@ Package versions are currently maintained independently:
 
 - `kittle-core` — `0.7.0`
 - `kittle-adapters` — `0.8.0`
-- `kittle-ui` — `0.3.1`
+- `kittle-ui` — `0.3.2`
 - `testing` — private workspace package, `0.2.0`
 
 ## Core reference package `0.7.0` — 2026-12-01
@@ -31,6 +31,20 @@ Package versions are currently maintained independently:
 - Updated the `kittle-core` dependency to `^0.7.0`.
 
 ## [Unreleased]
+
+## UI package `0.3.2` — 2026-12-18
+
+### Changed
+
+- Typography primitives now use heading-role font tokens, and dense UI sizes
+  use the app-configurable Tailwind text scale.
+- Documented the supported font-family and text-scale tokens for host apps.
+- Updated the TanStack reference app font roles and typography scale mappings.
+
+### Added
+
+- Added typography contract regression coverage for semantic titles and token
+  usage.
 
 ## UI package `0.3.1` — 2026-12-16
 

@@ -170,7 +170,7 @@ function FormSectionView({
         <div key={group.id} className={cn("space-y-3", classNames?.group)}>
           {group.title ? (
             <div className={cn("space-y-1", classNames?.groupHeading)}>
-              <h3 className="font-medium">{group.title}</h3>
+              <h3 className="font-heading font-medium">{group.title}</h3>
               {group.description ? (
                 <p className="text-sm text-muted-foreground">
                   {group.description}
@@ -219,7 +219,7 @@ function FormSectionView({
         />
       }
     >
-      <span id={headingId} className="text-base font-semibold">
+      <span id={headingId} className="font-heading text-base font-semibold">
         {section.title}
       </span>
       <ChevronDown
@@ -233,7 +233,10 @@ function FormSectionView({
   ) : (
     <h2
       id={headingId}
-      className={cn("text-base font-semibold", classNames?.sectionHeading)}
+      className={cn(
+        "font-heading text-base font-semibold",
+        classNames?.sectionHeading
+      )}
     >
       {section.title}
     </h2>

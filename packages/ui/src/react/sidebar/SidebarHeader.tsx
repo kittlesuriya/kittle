@@ -50,7 +50,7 @@ export function SidebarHeader({
             <div className="flex min-w-0 flex-col">
               <h2
                 className={cn(
-                  "truncate font-bold text-base text-sidebar-foreground leading-tight",
+                  "font-heading truncate font-bold text-base text-sidebar-foreground leading-tight",
                   classNames?.headerTitle
                 )}
               >
@@ -58,7 +58,7 @@ export function SidebarHeader({
               </h2>
               <span
                 className={cn(
-                  "truncate text-[10px] text-sidebar-foreground/80",
+                  "truncate text-xs text-sidebar-foreground/80",
                   classNames?.headerSubtitle
                 )}
               >

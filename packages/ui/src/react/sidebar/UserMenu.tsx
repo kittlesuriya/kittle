@@ -95,7 +95,7 @@ export function UserMenu({
             {name || t("sidebar.user_fallback", { defaultValue: "Signed in" })}
           </span>
           {secondLine ? (
-            <span className="block max-w-32 truncate text-[10px] leading-tight text-muted-foreground">
+            <span className="block max-w-32 truncate text-xs leading-tight text-muted-foreground">
               {secondLine}
             </span>
           ) : null}
@@ -143,7 +143,7 @@ export function UserMenu({
                 {secondLine}
               </p>
             ) : null}
-            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
               <CircleCheck size={10} />
               {resolvedBadgeLabel}
             </span>
@@ -157,7 +157,7 @@ export function UserMenu({
           <p className="text-xs font-medium text-muted-foreground mb-1">
             {t("sidebar.language", { defaultValue: "Language" })}
           </p>
-          <p className="text-[11px] text-muted-foreground/70 mb-2">
+          <p className="text-xs text-muted-foreground/70 mb-2">
             {t("sidebar.language_description", {
               defaultValue: "Choose your preferred language",
             })}
@@ -179,7 +179,7 @@ export function UserMenu({
                 {lang.label}
                 <span
                   className={cn(
-                    "text-[10px]",
+                    "text-xs",
                     currentLocale === lang.code
                       ? "text-primary-foreground/70"
                       : "text-muted-foreground/50"
@@ -199,7 +199,7 @@ export function UserMenu({
           <p className="text-xs font-medium text-muted-foreground mb-1">
             {t("sidebar.appearance", { defaultValue: "Appearance" })}
           </p>
-          <p className="text-[11px] text-muted-foreground/70 mb-2">
+          <p className="text-xs text-muted-foreground/70 mb-2">
             {t("sidebar.appearance_description", {
               defaultValue: "Select your color theme",
             })}
@@ -243,7 +243,7 @@ export function UserMenu({
             <p className="text-sm font-medium text-destructive">
               {t("sidebar.logout", { defaultValue: "Logout" })}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t("sidebar.logout_description", {
                 defaultValue: "You will be signed out of your account",
               })}

@@ -35,6 +35,29 @@ model, or HTTP client.
 - Tailwind CSS in the host application, with the installed package output
   included in your content sources
 
+## Typography tokens
+
+kittle-ui uses Tailwind typography utilities rather than setting font families
+or sizes directly. Configure these tokens in the host application's Tailwind v4
+theme so component typography follows the app's design system:
+
+- Font families: `--font-sans`, `--font-body`, `--font-heading`, and
+  `--font-mono`. Map `--font-sans` and `--font-body` to the normal UI font,
+  `--font-heading` to the title font, and `--font-mono` to a distinct
+  monospace/technical font. `font-sans` and `font-body` are for ordinary
+  component text; title components use `font-heading`; `font-mono` is reserved
+  for code, shortcuts, IDs, and other technical values.
+- Font sizes: `--text-xs` through `--text-6xl` and their corresponding
+  `--text-*-line-height` tokens. Utilities such as `text-sm` and `text-base`
+  use these values, so applications can adjust the scale centrally.
+
+Recommended semantic mapping: page titles use `font-heading text-xl` (or a
+larger page-specific scale), section titles use `font-heading text-lg`,
+card/dialog/sheet titles use `font-heading text-base` to `text-lg`, body copy
+uses `font-body text-sm` or `text-base`, metadata/help text uses muted
+`font-body text-xs` or `text-sm`, and code/technical values use `font-mono`.
+Title primitives expose `className` for consumer overrides.
+
 ## Installation
 
 ```sh
@@ -119,7 +142,7 @@ The component never interprets policy rules.
 ```tsx
 import { AccessTabs } from "kittle-ui/react/ui/access-tabs"
 
-<AccessTabs
+;<AccessTabs
   defaultValue="overview"
   variant="line"
   granularPermissions={session.granularPermissions}

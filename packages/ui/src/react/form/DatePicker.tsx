@@ -335,7 +335,7 @@ export function DatePicker({
                     <div
                       key={wd}
                       className={cn(
-                        "h-6 flex items-center justify-center font-normal text-[0.75rem]",
+                        "h-6 flex items-center justify-center text-xs font-normal",
                         classNames?.weekday
                       )}
                     >

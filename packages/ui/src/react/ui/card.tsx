@@ -36,10 +36,7 @@ function Card({
         <span
           aria-hidden="true"
           data-slot="card-tone-overlay"
-          className={cn(
-            "pointer-events-none absolute inset-0 -z-10",
-            overlay
-          )}
+          className={cn("pointer-events-none absolute inset-0 -z-10", overlay)}
         />
       )}
       {children}
@@ -65,7 +62,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "text-base leading-normal font-medium group-data-[size=sm]/card:text-sm",
+        "font-heading text-base leading-normal font-medium group-data-[size=sm]/card:text-sm",
         className
       )}
       {...props}

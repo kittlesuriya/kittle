@@ -110,8 +110,8 @@ export const DESKTOP_SIDEBAR: Record<DrawerBreakpoint, string> = {
 }
 
 export const ITEM_PAD: Record<SidebarDensity, string> = {
-  xs: "px-2 py-1.5 gap-1.5 text-[12px]",
-  sm: "px-2.5 py-2 gap-2 text-[13px]",
+  xs: "px-2 py-1.5 gap-1.5 text-xs",
+  sm: "px-2.5 py-2 gap-2 text-sm",
   md: "px-3 py-2.5 gap-2.5 text-sm",
   lg: "px-4 py-3 gap-3 text-sm",
 }
@@ -138,8 +138,8 @@ export const SECTION_GAP: Record<SidebarDensity, string> = {
 }
 
 export const SECTION_HEADING: Record<SidebarDensity, string> = {
-  xs: "px-2 py-0.5 text-[10px]",
-  sm: "px-2.5 py-1 text-[11px]",
+  xs: "px-2 py-0.5 text-xs",
+  sm: "px-2.5 py-1 text-xs",
   md: "px-3 py-1.5 text-xs",
   lg: "px-3 py-2 text-xs",
 }
@@ -166,8 +166,8 @@ export const DROPDOWN_ACTIVE_RAIL: Record<SidebarDensity, string> = {
 }
 
 export const DROPDOWN_ITEM: Record<SidebarDensity, string> = {
-  xs: "flex items-center gap-1.5 px-1.5 py-0.5 text-[12px]",
-  sm: "flex items-center gap-1.5 px-2 py-1 text-[13px]",
+  xs: "flex items-center gap-1.5 px-1.5 py-0.5 text-xs",
+  sm: "flex items-center gap-1.5 px-2 py-1 text-sm",
   md: "flex items-center gap-2 px-2 py-1.5 text-sm",
   lg: "flex items-center gap-2 px-2.5 py-2 text-sm",
 }
@@ -194,8 +194,8 @@ export const SECONDARY_NAV_CONTAINER: Record<SidebarDensity, string> = {
 }
 
 export const SECONDARY_ITEM: Record<SidebarDensity, string> = {
-  xs: "px-2 py-1.5 gap-1.5 text-[13px]",
-  sm: "px-2.5 py-2 gap-2 text-[13px]",
+  xs: "px-2 py-1.5 gap-1.5 text-sm",
+  sm: "px-2.5 py-2 gap-2 text-sm",
   md: "px-3 py-2.5 gap-3 text-sm",
   lg: "px-3 py-3 gap-3 text-sm",
 }
@@ -214,7 +214,7 @@ export type RadiusSize = keyof typeof RADIUS
 export const menuItemBaseClasses = {
   default: [
     `flex items-center ${RADIUS.md}`,
-    "text-[13px]",
+    "text-sm",
     "text-sidebar-foreground",
     "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
     "transition-colors duration-150",
@@ -227,7 +227,7 @@ export const menuItemBaseClasses = {
   expanded: "w-full",
 }
 
-export const hotkeyClasses = `sidebar-hotkey ml-auto shrink-0 select-none rounded border px-1 py-px font-mono text-[10px] leading-tight transition-opacity duration-150 ${RADIUS.sm}`
+export const hotkeyClasses = `sidebar-hotkey ml-auto shrink-0 select-none rounded border px-1 py-px font-mono text-xs leading-tight transition-opacity duration-150 ${RADIUS.sm}`
 
 export const badgeClasses = `bg-sidebar-accent text-sidebar-accent-foreground text-xs font-semibold px-2 py-0.5 ${RADIUS.full}`
 
